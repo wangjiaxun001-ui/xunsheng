@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>录音</title>
+<title>参考录音 · 寻声 · 王嘉循</title>
 <style>
 :root{
   color-scheme:dark;--bg:#141414;--ink:#bac4b8;--muted:#9aa298;--line:#464b45;
@@ -851,11 +851,12 @@ function initPage(){
   U = L[S.ui] || L.zh;
   studioBack.textContent = U.back;
   document.documentElement.lang = S.ui === 'en' ? 'en' : 'zh-CN';
-  document.title = S.title || U.title;
+  const byline = S.ui === 'en' ? 'Jiaxun Wang' : '王嘉循';
+  document.title = (S.title || U.title) + ' · ' + byline;
   $('#title').textContent = S.title || U.title;
   $('#listTitle').textContent = U.listTitle;
   $('#device').setAttribute('aria-label', U.device);
-  $('#localNote').textContent = U.local;
+  $('#localNote').textContent = byline + ' · ' + U.local;
   $('#outPath').textContent = fmt(U.savedTo, S.out);
   if (S.intro){ $('#intro').hidden = false; $('#intro').textContent = S.intro; }
   $('#enable').textContent = U.enable; $('#noise').textContent = U.noise; $('#meterHint').textContent = U.meterHint;
