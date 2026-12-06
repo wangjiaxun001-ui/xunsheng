@@ -2,3 +2,15 @@ __pycache__/
 *.pyc
 .DS_Store
 *.bak
+
+.venv/
+.env
+.env.*
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.aif
+*.aiff
+*.npy
+*.safetensors

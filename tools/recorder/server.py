@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""开口的录音页：照着一份录音清单（JSON）一条一条录，自动命名、保存，每条录完马上量音量、底噪、信噪比，
+"""寻声的录音页：照着一份录音清单（JSON）一条一条录，自动命名、保存，每条录完马上量音量、底噪、信噪比，
 再用 Whisper 转回文字和稿子比对。只监听 127.0.0.1，录音只存在这台电脑上。
 
 用法：
-  python server.py --list recorder_list.json --out ref/raw [--port 8765] [--lang zh|en] [--no-asr]
+  python server.py --list recorder_list.json --out ref/raw [--port 8765] [--lang zh|en] [--no-asr] [--next-url /?next=reference]
 清单格式和每种条目（read / free / room / env / import）的写法见同目录的 README.md。
 
 输出（都在 --out 里）：
@@ -16,15 +16,17 @@
 import argparse
 import difflib
 import json
-import os
 import queue
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from math import gcd
 from pathlib import Path
 
 import numpy as np
@@ -34,7 +36,7 @@ HERE = Path(__file__).resolve().parent
 MAX_BODY = 80 * 1024 * 1024
 TYPES = ("read", "free", "room", "env", "import")
 KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9-]{0,23}$")
-SLOT_RE = re.compile(r"^([A-Za-z][A-Za-z0-9-]{0,23})_(\d{1,2})$")
+WAV_SUBTYPES = {"PCM_U8", "PCM_16", "PCM_24", "PCM_32", "FLOAT"}
 DEFAULT_TH = {
     "floor_quiet": -50.0,   # 房间声中位数低于这个算"很安静"
     "floor_ok": -42.0,      # 低于这个"可以录"，再高就偏吵
@@ -44,14 +46,18 @@ DEFAULT_TH = {
     "tail_drop_min": 6.0,   # 字尾 120 毫秒内电平掉不到这么多，说明回声偏重
 }
 
-ap = argparse.ArgumentParser(description="开口录音页")
+ap = argparse.ArgumentParser(description="寻声录音页")
 ap.add_argument("--list", default=str(HERE / "list_zh.json"), help="录音清单 JSON")
 ap.add_argument("--out", default="ref/raw", help="录音保存到哪个文件夹")
 ap.add_argument("--port", type=int, default=8765)
 ap.add_argument("--lang", choices=["zh", "en"], help="录音的语言，默认用清单里写的")
 ap.add_argument("--asr", default="mlx-community/whisper-large-v3-turbo", help="Whisper 模型")
-ap.add_argument("--no-asr", action="store_true", help="不做文字核对（没有 mlx-whisper 时自动关闭）")
+ap.add_argument("--no-asr", action="store_true", help="不做文字核对")
+ap.add_argument("--next-url", help="必录完成后显示的本地页面路径，如 /?next=reference")
 A = ap.parse_args()
+if A.next_url and (not A.next_url.startswith("/") or A.next_url.startswith("//")
+                    or "\\" in A.next_url or any(ord(c) < 32 for c in A.next_url)):
+    ap.error("--next-url 必须是同一站点的路径，如 /?next=reference")
 
 OUT = Path(A.out).expanduser().resolve()
 OLD, ORIG = OUT / "_old", OUT / "_orig"
@@ -60,7 +66,9 @@ PORT = A.port
 
 lock = threading.Lock()
 jobs = queue.Queue()
+retry_whisper = threading.Event()
 takes, skipped = {}, set()
+checking = set()
 asr_note = {"status": "off" if A.no_asr else "loading"}
 
 
@@ -122,16 +130,18 @@ def load_list(path):
 
 
 CFG, LANG, TH, PLACES, ITEMS, SLOTS = load_list(A.list)
+REQUIRED = {name for name, slot in SLOTS.items() if not slot["item"].get("optional")}
 
 
 def load_state():
-    if STATE.exists():
-        takes.update(json.loads(STATE.read_text("utf-8")))
-        for t in takes.values():
-            if t.get("asr", {}).get("status") == "pending":
-                t["asr"] = {"status": "unknown"}
-    if SKIPS.exists():
-        skipped.update(json.loads(SKIPS.read_text("utf-8")))
+    try:
+        if STATE.exists():
+            saved = json.loads(STATE.read_text("utf-8"))
+            takes.update({name: row for name, row in saved.items() if name in SLOTS and isinstance(row, dict)})
+        if SKIPS.exists():
+            skipped.update(json.loads(SKIPS.read_text("utf-8")))
+    except (OSError, ValueError, AttributeError, TypeError) as e:
+        print(f"读取录音状态失败，将用现有 WAV 恢复进度：{e}", file=sys.stderr, flush=True)
 
 
 def save_state():
@@ -139,6 +149,43 @@ def save_state():
     tmp.write_text(json.dumps(takes, ensure_ascii=False, indent=1), "utf-8")
     tmp.replace(STATE)
     SKIPS.write_text(json.dumps(sorted(skipped), ensure_ascii=False), "utf-8")
+
+
+def wav_signature(path):
+    try:
+        info = path.stat()
+        if path.is_file():
+            return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    except OSError:
+        pass
+    return None
+
+
+@lru_cache(maxsize=128)
+def compatible_wav(path, signature):
+    if signature is None:
+        return False
+    try:
+        with path.open("rb") as audio_file:
+            header = audio_file.read(12)
+        if (header[:4] != b"RIFF" or header[8:] != b"WAVE"
+                or int.from_bytes(header[4:8], "little") + 8 > signature[1]):
+            return False
+        with sf.SoundFile(path) as wav:
+            if wav.format not in {"WAV", "WAVEX"} or wav.subtype not in WAV_SUBTYPES or not wav.frames:
+                return False
+            wav.seek(wav.frames - 1)
+            return len(wav.read(1)) == 1
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def recording_path(name):
+    return OUT / f"{name}.wav"
+
+
+def is_playable(path):
+    return compatible_wav(path, wav_signature(path))
 
 
 # ---------- 测量 ----------
@@ -178,7 +225,8 @@ def room_floor(place):
         if it["type"] == "room" and it["place"] == place:
             for s in it["slots"]:
                 t = takes.get(s["id"])
-                if t and "floor_median_db" in t and (best is None or t["stamp"] > best[1]["stamp"]):
+                if (t and "floor_median_db" in t and is_playable(recording_path(s["id"]))
+                        and (best is None or t["stamp"] > best[1]["stamp"])):
                     best = (s["id"], t)
     return {"slot": best[0], "median_db": best[1]["floor_median_db"]} if best else None
 
@@ -358,30 +406,60 @@ def compare(want_text, heard):
     return round(sm.ratio(), 3), diffs
 
 
+def queue_check(name):
+    take = takes[name]
+    job = (name, take["stamp"])
+    if take["type"] != "room" and take.get("asr", {}).get("status") != "done" and job not in checking:
+        take["asr"] = {"status": "pending"}
+        checking.add(job)
+        jobs.put(job)
+
+
+def queue_unchecked():
+    for name in playable_takes():
+        queue_check(name)
+
+
 def whisper_worker():
-    try:
-        repo = A.asr
-        cache = Path(os.environ.get("HF_HOME", Path.home() / ".cache/huggingface")) / "hub" / ("models--" + repo.replace("/", "--"))
-        if cache.exists():
-            os.environ.setdefault("HF_HUB_OFFLINE", "1")   # 模型已经在本机就不联网
-        import mlx_whisper
-        mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=repo, language=LANG)
-        asr_note["status"] = "ready"
-    except Exception as e:
-        asr_note.update(status="off", error=str(e)[:200])
-        print(f"文字核对关闭：{e}", file=sys.stderr, flush=True)
-        while True:
-            name, stamp = jobs.get()
+    while True:
+        try:
+            import mlx_whisper
+            from mlx_whisper.audio import SAMPLE_RATE
+            from scipy.signal import resample_poly
+            mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=A.asr, language=LANG)
+        except Exception as e:
             with lock:
-                if name in takes and takes[name].get("stamp") == stamp:
-                    takes[name]["asr"] = {"status": "off"}
-                    save_state()
+                asr_note.update(status="unavailable", reason="package" if isinstance(e, ImportError) else "model")
+                for take in takes.values():
+                    if take.get("asr", {}).get("status") == "pending":
+                        take["asr"] = {"status": "unavailable"}
+            print(f"文字核对暂不可用，可重试：{e}", file=sys.stderr, flush=True)
+            retry_whisper.wait()
+            retry_whisper.clear()
+        else:
+            with lock:
+                asr_note.update(status="ready")
+                asr_note.pop("reason", None)
+                queue_unchecked()
+            break
+
     while True:
         name, stamp = jobs.get()
         slot = SLOTS[name]
+        path = recording_path(name)
+        with lock:
+            take = takes.get(name)
+            if not take or take.get("stamp") != stamp or not is_playable(path):
+                checking.discard((name, stamp))
+                continue
+            signature = wav_signature(path)
         try:
+            audio, rate, _ = read_mono(path)
+            if rate != SAMPLE_RATE:
+                factor = gcd(rate, SAMPLE_RATE)
+                audio = resample_poly(audio, SAMPLE_RATE // factor, rate // factor)
             res = mlx_whisper.transcribe(
-                str(OUT / f"{name}.wav"),
+                np.ascontiguousarray(audio, dtype=np.float32),
                 path_or_hf_repo=A.asr,
                 language=LANG,
                 initial_prompt="以下是普通话的句子。" if LANG == "zh" else None,
@@ -396,7 +474,8 @@ def whisper_worker():
         except Exception as e:
             asr = {"status": "error", "error": str(e)[:200]}
         with lock:
-            if name in takes and takes[name].get("stamp") == stamp:
+            checking.discard((name, stamp))
+            if name in takes and takes[name].get("stamp") == stamp and wav_signature(path) == signature:
                 takes[name]["asr"] = asr
                 save_state()
 
@@ -420,13 +499,56 @@ def to_wav(src, dst):
     subprocess.run(cmd, check=True, capture_output=True, timeout=120)
 
 
+def take_stamp(now):
+    return time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + f"-{int(now * 1_000_000) % 1_000_000:06d}"
+
+
+def take_record(name, stats, stamp, source, signature):
+    slot = SLOTS[name]
+    it = slot["item"]
+    status = asr_note["status"]
+    if it["type"] == "room":
+        status = "off"
+    elif status in ("loading", "ready"):
+        status = "pending"
+    return {**stats, "stamp": stamp, "item": it["key"], "type": it["type"], "place": it["place"],
+            "source": source, "ref_text": slot.get("text"), "file_signature": list(signature),
+            "asr": {"status": status}}
+
+
+def playable_takes():
+    """按清单与实际录音恢复进度。调用者持有 lock。"""
+    present = {}
+    for name, slot in SLOTS.items():
+        path = recording_path(name)
+        signature = wav_signature(path)
+        if not compatible_wav(path, signature):
+            continue
+        file_signature = list(signature)
+        take = takes.get(name)
+        if (not take or not {"stamp", "type", "duration"} <= take.keys()
+                or take.get("file_signature", file_signature) != file_signature):
+            try:
+                stats = analyze(path, slot)
+            except (OSError, RuntimeError, ValueError):
+                continue
+            take = take_record(name, stats, take_stamp(signature[2] / 1e9), "existing", signature)
+            takes[name] = take
+            if asr_note["status"] == "ready":
+                queue_check(name)
+        take.setdefault("file_signature", file_signature)
+        present[name] = {**take, "playable": True}
+    return present
+
+
 def store(name, wav_tmp, orig=None):
     slot = SLOTS[name]
+    if not is_playable(wav_tmp):
+        raise ValueError("需要有声音数据的 WAV 文件")
     stats = analyze(wav_tmp, slot)
-    now = time.time()
-    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + f"-{int(now * 1000) % 1000:03d}"
-    target = OUT / f"{name}.wav"
+    target = recording_path(name)
     with lock:
+        stamp = take_stamp(time.time())
         if target.exists():
             shutil.move(target, OLD / f"{name}_{stamp}.wav")
         wav_tmp.replace(target)
@@ -434,28 +556,17 @@ def store(name, wav_tmp, orig=None):
             shutil.move(orig, ORIG / f"{name}_{stamp}{orig.suffix}")
         if slot.get("text"):
             (OUT / f"{name}.txt").write_text(slot["text"] + "\n", "utf-8")
-        it = slot["item"]
-        takes[name] = {
-            **stats,
-            "stamp": stamp,
-            "item": it["key"],
-            "type": it["type"],
-            "place": it["place"],
-            "source": "import" if orig else "page",
-            "ref_text": slot.get("text"),
-            "asr": {"status": "pending"} if it["type"] != "room" and not A.no_asr else {"status": "off"},
-        }
-        skipped.discard(it["key"])
+        takes[name] = take_record(name, stats, stamp, "import" if orig else "page", wav_signature(target))
+        skipped.discard(slot["item"]["key"])
+        if asr_note["status"] == "ready":
+            queue_check(name)
         save_state()
-        result = dict(takes[name])
-    if result["asr"]["status"] == "pending":
-        jobs.put((name, stamp))
-    return result
+        return {**takes[name], "playable": True}
 
 
 def public_items():
     keep = ("key", "type", "title", "hint", "note", "feeds", "optional", "place", "place_label", "place_note",
-            "label", "group", "min_sec", "expect", "auto_stop", "slots")
+            "label", "group", "min_sec", "expect", "auto_stop", "text", "lines", "slots")
     return [{k: it[k] for k in keep if k in it} for it in ITEMS]
 
 
@@ -492,19 +603,31 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(HERE / "index.html", "text/html; charset=utf-8")
         if path == "/api/state":
             with lock:
-                return self.send_json({
+                saved = playable_takes()
+                count = len(REQUIRED & saved.keys())
+                state = {
                     "title": CFG.get("title", ""), "intro": CFG.get("intro", ""), "done": CFG.get("done", ""),
                     "lang": LANG, "ui": CFG.get("ui", LANG), "out": str(OUT), "port": PORT,
-                    "thresholds": TH, "places": PLACES, "asr": asr_note,
-                    "items": public_items(), "takes": takes, "skipped": sorted(skipped),
-                })
+                    "thresholds": TH, "places": PLACES, "asr": dict(asr_note), "next_url": A.next_url,
+                    "items": public_items(), "takes": saved, "skipped": sorted(skipped),
+                    "progress": {"saved": count, "required": len(REQUIRED), "complete": count == len(REQUIRED)},
+                }
+            return self.send_json(state)
         m = re.match(r"^/api/audio/([A-Za-z0-9_-]+)$", path)
-        if m and m[1] in SLOTS and (OUT / f"{m[1]}.wav").exists():
-            return self.send_file(OUT / f"{m[1]}.wav", "audio/wav")
+        if m and m[1] in SLOTS:
+            audio = recording_path(m[1])
+            if is_playable(audio):
+                try:
+                    return self.send_file(audio, "audio/wav")
+                except FileNotFoundError:
+                    pass
         self.send_json({"error": "not found"}, 404)
 
     def read_body(self, limit):
-        size = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            size = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            return None
         if not 0 < size <= limit:
             return None
         return self.rfile.read(size)
@@ -514,13 +637,30 @@ class Handler(BaseHTTPRequestHandler):
         if not self.host_ok() or self.headers.get("X-Recorder") != "1":
             return self.send_json({"error": "forbidden"}, 403)
         path, _, query = self.path.partition("?")
+        if path == "/api/asr/retry":
+            with lock:
+                status = asr_note["status"]
+                if status == "unavailable":
+                    asr_note.update(status="loading")
+                    asr_note.pop("reason", None)
+                    retry_whisper.set()
+                elif status == "ready":
+                    queue_unchecked()
+                note = dict(asr_note)
+            return self.send_json(note)
         m = re.match(r"^/api/skip/([A-Za-z0-9-]+)$", path)
         if m:
             body = self.read_body(10_000)
             if m[1] not in {i["key"] for i in ITEMS} or body is None:
                 return self.send_json({"error": "bad request"}, 400)
+            try:
+                change = json.loads(body)
+            except ValueError:
+                return self.send_json({"error": "bad request"}, 400)
+            if not isinstance(change, dict) or not isinstance(change.get("skip"), bool):
+                return self.send_json({"error": "bad request"}, 400)
             with lock:
-                (skipped.add if json.loads(body).get("skip") else skipped.discard)(m[1])
+                (skipped.add if change["skip"] else skipped.discard)(m[1])
                 save_state()
             return self.send_json({"skipped": sorted(skipped)})
         m = re.match(r"^/api/(take|import)/([A-Za-z0-9_-]+)$", path)
@@ -530,22 +670,21 @@ class Handler(BaseHTTPRequestHandler):
         if body is None:
             return self.send_json({"error": "bad request"}, 400)
         name = m[2]
-        tmp = OUT / f".{name}.incoming.wav"
-        orig = None
         try:
-            if m[1] == "take":
-                tmp.write_bytes(body)
-            else:
-                ext = re.search(r"(?:^|&)ext=([A-Za-z0-9]{1,5})(?:&|$)", query)
-                orig = OUT / f".{name}.incoming.{(ext[1] if ext else 'bin').lower()}"
-                orig.write_bytes(body)
-                to_wav(orig, tmp)
-            return self.send_json(store(name, tmp, orig))
+            with tempfile.TemporaryDirectory(prefix=f".{name}.", dir=OUT) as directory:
+                tmp = Path(directory) / "recording.wav"
+                orig = None
+                if m[1] == "take":
+                    tmp.write_bytes(body)
+                else:
+                    ext = re.search(r"(?:^|&)ext=([A-Za-z0-9]{1,5})(?:&|$)", query)
+                    orig = Path(directory) / f"source.{(ext[1] if ext else 'bin').lower()}"
+                    orig.write_bytes(body)
+                    to_wav(orig, tmp)
+                result = store(name, tmp, orig)
         except Exception as e:
-            for p in (tmp, orig):
-                if p:
-                    p.unlink(missing_ok=True)
             return self.send_json({"error": f"读不了这段音频：{str(e)[:160]}"}, 400)
+        return self.send_json(result)
 
 
 if __name__ == "__main__":

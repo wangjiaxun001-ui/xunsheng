@@ -1,10 +1,12 @@
-# Kaikou 开口
+# Xunsheng 寻声
+
+Jiaxun’s personal edition of Yiyang’s [Kaikou](https://github.com/syydaniel/kaikou).
 
 **Make a cloned voice sound like a person the moment it opens its mouth.**
 
 Open-source voice cloning models are already strong, yet the same person with the same model can get wildly different results. The "AI flavour" is not only in the words; it is also in the sound: the room you recorded in, the style of the reference, which take you keep, how the script is written, how the audio is finished.
 
-Kaikou is a skill for AI coding assistants (Claude Code, Codex and others) that runs the whole chain:
+Xunsheng is a skill for AI coding assistants (Claude Code, Codex and others) that runs the whole chain:
 
 1. **Record and prepare**: record 5 s of room tone first and measure the noise floor; clean the reference, de-reverb when the room rings.
 2. **References by scene**: explaining, chatting, storytelling, mixed English and numbers, an energetic opener. Use the style that matches the content.
@@ -14,17 +16,11 @@ Kaikou is a skill for AI coding assistants (Claude Code, Codex and others) that 
 6. **Post**: tempo change without pitch change, pauses re-timed by meaning, per-line loudness matching, a light chain.
 7. **Voice effects** (optional): canyon echo, old tape recorder, underwater.
 
-Unlike tools that only rewrite text, Kaikou covers everything from the microphone to the finished narration.
+Unlike tools that only rewrite text, Xunsheng covers everything from the microphone to the finished narration.
 
 ## Install
 
-Give the repository URL to your AI assistant and ask it to install the skill, or:
-
-```bash
-git clone https://github.com/syydaniel/kaikou ~/.claude/skills/kaikou
-pip install -r ~/.claude/skills/kaikou/tools/requirements.txt
-python ~/.claude/skills/kaikou/tools/doctor.py
-```
+On an Apple-silicon Mac, install Python 3.12 and FFmpeg. From the cloned repository, create and activate a virtual environment with `python3.12 -m venv .venv` and `source .venv/bin/activate`. Run `python -m pip install -r tools/requirements.txt`, then `python tools/studio/server.py` and open the local URL printed in the terminal. The first run downloads model weights. For Codex, clone the repository into `~/.agents/skills/xunsheng`. See the [Studio guide](docs/08_工作台.md) for the full workflow.
 
 ## Requirements
 
@@ -32,4 +28,4 @@ An Apple-silicon Mac (models run locally via mlx-audio; `tools/doctor.py` lists 
 
 ## Licence
 
-MIT. Model licences: Qwen3-TTS and VoxCPM are Apache-2.0, LongCat-AudioDiT is MIT. Check their latest terms before use. Get consent before cloning anyone else's voice.
+Code is MIT-licensed. Documentation inherited from Kaikou is licensed under CC BY 4.0. Xunsheng adds the Studio, saved voices, spoken-number handling and preview confirmation to Yiyang’s [Kaikou](https://github.com/syydaniel/kaikou). See [LICENSE](LICENSE). Each model has its own licence. Get consent before cloning anyone else’s voice.

@@ -19,6 +19,7 @@ import numpy as np, soundfile as sf, librosa, pyloudnorm as pyln
 from scipy.ndimage import uniform_filter
 from scipy.signal import butter, sosfiltfilt
 import mlx_whisper
+from speech_numbers import number_key
 
 ap = argparse.ArgumentParser()
 ap.add_argument("read", nargs="*", help="照着 --script 念的录音")
@@ -49,6 +50,26 @@ def norm(s):
     s = s.lower()
     if EN: s = re.sub(r"\d+", lambda m: spell(int(m.group())), s.replace(",", ""))
     return re.sub(r"[^\w]", "", s)
+
+
+def reference_key(text):
+    return norm(text) if EN else number_key(text)
+
+
+def scripted_words(words):
+    """保留识别时被单列的数字标点，匹配时再和相邻的词一起比较。"""
+    if EN:
+        return [word for word in words if word["n"]]
+    out = []
+    for index, word in enumerate(words):
+        if word["n"]:
+            out.append(word)
+        elif (word["w"] in (".", "．", ",", "，") and 0 < index < len(words) - 1
+              and words[index - 1]["w"][-1:].isdecimal() and words[index + 1]["w"][:1].isdecimal()):
+            out.append(word)
+    return out
+
+
 def syllables(text):
     """英文按元音组估音节；中文一个字一个音节"""
     n = len(re.findall(r"[一-鿿]", text))
@@ -162,7 +183,7 @@ SENTS = []
 if a.script:
     for raw in Path(a.script).read_text("utf-8").splitlines():
         l = raw.strip()
-        if l and not l.startswith(("#", "[")): SENTS.append({"j": len(SENTS), "text": l, "n": norm(l)})
+        if l and not l.startswith(("#", "[")): SENTS.append({"j": len(SENTS), "text": l, "n": reference_key(l)})
 
 files, reads = [], []
 for fi, (p, free) in enumerate([(p, False) for p in a.read] + [(p, True) for p in a.free]):
@@ -171,7 +192,9 @@ for fi, (p, free) in enumerate([(p, False) for p in a.read] + [(p, True) for p i
                                  condition_on_previous_text=False)
     words = [{"w": w["word"].strip(), "n": norm(w["word"]), "s": float(w["start"]), "e": float(w["end"])}
              for seg in res["segments"] for w in seg.get("words", [])]
-    words = [w for w in words if w["n"]]; W = [w["n"] for w in words]; used = np.zeros(len(W), bool); found = []
+    words = [w for w in words if w["n"]] if free else scripted_words(words)
+    W = [w["n"] if EN else w["w"] for w in words]
+    used = np.zeros(len(W), bool); found = []
     if free:   # 没有稿子：按识别结果的句末标点断句
         st = 0
         for k, w in enumerate(words):
@@ -183,9 +206,10 @@ for fi, (p, free) in enumerate([(p, False) for p in a.read] + [(p, True) for p i
         hits = []
         for s in SENTS:
             for i in range(len(W)):
-                best, txt = None, ""
+                best, phrase = None, ""
                 for L in range(1, len(W) - i + 1):
-                    txt += W[i+L-1]
+                    phrase += W[i+L-1]
+                    txt = phrase if EN else reference_key(phrase)
                     if len(txt) > 1.3*len(s["n"]): break
                     if len(txt) < .7*len(s["n"]): continue
                     sm = difflib.SequenceMatcher(None, s["n"], txt, autojunk=False)
@@ -225,7 +249,8 @@ pre = lambda c: -30*abs(math.log(c["rate"]/RATE)) - 1.5*max(0, 8 - c["dur"], c["
 cands.sort(key=pre, reverse=True)
 for c in cands[:16]:   # 识别和音高比较慢，只给初筛前 16 个做
     F = files[c["file"]]; y = F["y"][int(c["s"]*F["sr"]):int(c["e"]*F["sr"])]
-    c["heard"] = hear(y, F["sr"]); c["asr"] = round(difflib.SequenceMatcher(None, norm(c["text"]), norm(c["heard"]), autojunk=False).ratio(), 3)
+    c["heard"] = hear(y, F["sr"])
+    c["asr"] = round(difflib.SequenceMatcher(None, reference_key(c["text"]), reference_key(c["heard"]), autojunk=False).ratio(), 3)
     c["st_std"] = pitch_spread(y, F["sr"])
     c["score"] = round(pre(c) + 20*c["asr"] + .5*min(c["st_std"], 4) - (5 if c["peak"] > -.1 else 0), 2)
 # ref.txt 必须和声音一字不差：识别对不上的，排在所有对得上的后面

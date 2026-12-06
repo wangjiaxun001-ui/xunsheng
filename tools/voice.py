@@ -1,5 +1,5 @@
 """逐句生成旁白：千问 Qwen3-TTS Base 克隆 ref.wav 的声音，每句生成 N 遍，用 Whisper 回听打分，留最好的一遍。
-（从《卡字》的同名工具改来：念对的比例改成逐字和拼音取高的那个，同音字不再冤枉念对的那一遍。）
+中文先比字音，再比尾音完整性、声纹和语气。每遍回听结果和音频一起留在 takes/。
 
 用法：python voice.py <稿子.txt> <输出目录> [--takes 4] [--only 1,2,5] [--lang en]
 - --lang en：念英文稿。语音识别、语速打分都按英文来。参考录音最好也是你自己说的英文（tools/ref_prep.py 切），
@@ -17,14 +17,16 @@
   整段念的语调是连着的，比一句一句念自然；句间停顿交给 pace.py / timeline.py 按稿子定。
 - --fit-rate：挑好的那遍整体变速到 --rate（变速不变调，最多 ±12%），句内超过 0.45 秒的停顿缩短。一口气念会比逐句念快一成左右。
 - 稿子格式：一句一行；[段落名] 开新段；{念法=>字幕}；行尾 "| 0.4" 是句后停顿秒数。
+- --plain-script：已经分句的纯文本，每一行按原文读，默认句后停 0.4 秒。
 - 可以断点续跑：念法和声音（参考段、声纹）都没变的句子直接跳过。所有遍都留在 takes/，方便换耳朵挑。
 """
-import argparse, datetime, difflib, hashlib, json, math, re, shutil, subprocess, tempfile, time
+import argparse, datetime, difflib, hashlib, json, math, re, shutil, subprocess, tempfile, time, unicodedata
 from pathlib import Path
 import librosa, mlx_whisper, numpy as np, soundfile as sf
 import mlx.core as mx
 from mlx_audio.tts.generate import generate_audio
 from mlx_audio.tts.utils import load_model
+from speech_numbers import number_key, number_symbols
 
 ap = argparse.ArgumentParser()
 ap.add_argument("script"); ap.add_argument("out")
@@ -44,14 +46,26 @@ ap.add_argument("--voiceprint-only", action="store_true")
 ap.add_argument("--temperature", type=float, default=None)
 ap.add_argument("--chunk-words", type=int, default=0)
 ap.add_argument("--fit-rate", action="store_true")
+ap.add_argument("--plain-script", action="store_true", help="整行按原文读，空行跳过，句后停 0.4 秒")
 pre, _ = ap.parse_known_args()
 if pre.voice:   # 声音包：ref.wav（已经加快过）、ref.txt、voiceprint.npy、like.npy、voice.json（只借音色的包没有 ref）
     V = Path(pre.voice); cfg = json.loads((V/"voice.json").read_text("utf-8")) if (V/"voice.json").exists() else {}
-    ap.set_defaults(**({"ref": str(V/"ref.wav")} if (V/"ref.wav").exists() else {}),
+    # 已确认的成品片段提供读法，声纹仍取自最初选定的真人录音。
+    reference = V / "ref.wav"
+    speaker = V / "voiceprint.npy"
+    if cfg.get("reading"):
+        reference = V / "reading.wav"
+        if not reference.is_file() or not reference.with_suffix(".txt").is_file():
+            ap.error("这组声音保存的读法缺少参考音频或原文。")
+        if not speaker.is_file():
+            speaker = V / "ref.wav"
+    ap.set_defaults(**({"ref": str(reference)} if reference.exists() else {}),
                     **{k: cfg[k] for k in ("lang", "rate", "takes", "voiceprint_only", "temperature", "chunk_words", "fit_rate") if k in cfg},
-                    **({"voiceprint": [str(V/"voiceprint.npy")]} if (V/"voiceprint.npy").exists() else {}),
+                    **({"voiceprint": [str(speaker)]} if speaker.is_file() else {}),
                     **({"like": [str(V/"like.npy")]} if (V/"like.npy").exists() else {}))
 a = ap.parse_args()
+if a.takes < 1:
+    ap.error("--takes 至少为 1")
 EN = a.lang == "en"
 # mlx-audio 只认 "chinese" / "english" 这类全名；传 "zh" 会不报错地退回自动识别（实测 mlx-audio 0.6.5）
 LANG_NAME = {"zh": "chinese", "en": "english"}.get(a.lang, a.lang)
@@ -78,20 +92,30 @@ else:
     VOICE = {"ref": digest(REF) + hashlib.sha1(REF_TEXT.encode("utf-8")).hexdigest()[:12], "voiceprint": sorted(digest(p) for p in VPS)}
 # 用声音包时沿用包里记的声音标记：存包那次用录音算的声纹和包里的 .npy 是同一个声音，缓存要认得
 if pre.voice and cfg.get("voice_key") and REF == V/"ref.wav" and VPS == ([V/"voiceprint.npy"] if (V/"voiceprint.npy").exists() else []):
-    VOICE = cfg["voice_key"]
+    VOICE = dict(cfg["voice_key"])
 # 温度、整段念、变速也会改出来的声音，记进声音标记（都用默认时标记和以前一样，旧缓存照样认）
 VOICE.update({k: v for k, v in (("temperature", a.temperature), ("chunk_words", a.chunk_words),
                                  ("fit_rate", a.rate if a.fit_rate else 0)) if v})
+if a.plain_script:
+    VOICE["plain_script"] = True
+else:
+    VOICE.pop("plain_script", None)
 if EN and REF_TEXT and re.search(r"[一-鿿]", REF_TEXT):
     print("注意：参考录音是中文的。用中文参考念英文，像你的程度低一截，偶尔整句声音变样；"
           "最好录一段英文参考，见 docs/02_配音.md 的「英文片」。", flush=True)
 
 
-def parse(path):
+def parse(path, *, plain=False):
     items, section = [], None
     for raw in Path(path).read_text("utf-8").splitlines():
         l = raw.strip()
-        if not l or l.startswith("#") or l.startswith("@"): continue
+        if not l:
+            continue
+        if plain:
+            items.append({"i": len(items)+1, "section": None, "say": raw, "show": raw,
+                          "pause": 0.4, "pieces": [[raw, raw]]})
+            continue
+        if l.startswith(("#", "@")): continue
         # 带【】的是等数据的占位句，不配音（timeline 里按字数估时长）
         if "【" in l and not l.startswith("["): items.append(None); continue
         if l.startswith("["): section = l[1:-1]; continue
@@ -129,14 +153,30 @@ except ImportError:
     lazy_pinyin = None
 
 
-def match(want, heard):
-    """念对了多少：逐字比一遍，中文再按带声调的拼音比一遍，取高的那个。
-    识别模型分不清同音字（"AI 味"常被写成"AI 位"），按字比会冤枉念对的那一遍；念错的字拼音也会变，照样扣分。"""
-    r = difflib.SequenceMatcher(None, norm(want), norm(heard), autojunk=False).ratio()
-    if EN or lazy_pinyin is None:
-        return r
-    py = lambda t: lazy_pinyin(norm(t), style=Style.TONE3, neutral_tone_with_five=True)
-    return max(r, difflib.SequenceMatcher(None, py(want), py(heard), autojunk=False).ratio())
+def agreement(left, right):
+    return difflib.SequenceMatcher(None, left, right, autojunk=False).ratio()
+
+
+def phonetics(text):
+    return lazy_pinyin(text, style=Style.TONE3, neutral_tone_with_five=True)
+
+
+def match_details(want, heard):
+    """比较原字、带调拼音和数字写法；保留原稿及 Whisper 原始转写。"""
+    if EN:
+        score = agreement(norm(want), norm(heard))
+        return {"text_match": score, "match_ratio": score}
+    want, heard = [unicodedata.normalize("NFKC", text) for text in (want, heard)]
+    left, right = (norm(number_symbols(text.replace("〇", "零").replace("○", "零"))) for text in (want, heard))
+    scores = {"text_match": agreement(left, right)}
+    if lazy_pinyin is not None:
+        scores["pinyin_match"] = agreement(phonetics(left), phonetics(right))
+    if re.search(r"[0-9]", want + heard):
+        left, right = number_key(want), number_key(heard)
+        scores["number_match"] = agreement(left, right)
+        if lazy_pinyin is not None:
+            scores["number_match"] = max(scores["number_match"], agreement(phonetics(left), phonetics(right)))
+    return {**scores, "match_ratio": max(scores.values())}
 
 
 def asr(p):
@@ -173,10 +213,29 @@ def cliff(y, sr):
     return bool(len(alive) and alive[-1] >= 4 and db[alive[-1] - 4] > -35)
 
 
-def end_penalty(y, sr):
-    """被截断（结尾还很响）扣 8 分，收得太急（落下去不到 40 毫秒）扣 2 到 4 分，尾音一刀切再扣 3 分；比吻合度差 0.05 的分量还重"""
+def tail_metrics(y, sr):
+    """结尾仍响、衰减过快或突然掉到无声，都需要回听。"""
     lvl, decay = ending(y, sr)
-    return (8 if lvl > -30 else 0) + (4 if decay < 25 else 2 if decay < 40 else 0) + (3 if cliff(y, sr) else 0), lvl, decay
+    abrupt = cliff(y, sr)
+    penalty = (8 if lvl > -30 else 0) + (4 if decay < 25 else 2 if decay < 40 else 0) + (3 if abrupt else 0)
+    return {"end_db": lvl, "decay_ms": decay, "end_penalty": penalty,
+            "possible_cutoff": lvl > -30 or decay < 25 or abrupt}
+
+
+def chinese_rank(cand, prosody):
+    """读音优先，收尾指标其次；前两项相同才比较声纹与语气。"""
+    return cand["match_ratio"], -cand["end_penalty"], cand.get("like", 0), prosody
+
+
+def take_warnings(cand):
+    warnings = []
+    if cand["match_ratio"] < 1:
+        warnings.append("转写与稿子有差异，请回听字音")
+    if cand["possible_cutoff"]:
+        warnings.append("尾音疑似截断，请回听最后一个字")
+    elif cand["end_penalty"]:
+        warnings.append("尾音收得偏急，请回听")
+    return warnings
 
 
 def speak_text(say):
@@ -243,7 +302,7 @@ def likeness(y, sr):
     return round(float(e @ TARGET/np.linalg.norm(e)), 4)
 
 
-items = parse(a.script)
+items = parse(a.script, plain=a.plain_script)
 only = {int(x) for x in a.only.split(",") if x}
 # 按念法内容缓存：稿子里插句、删句以后，序号会变，但念过的句子不用重念
 CACHE = OUT/"cache"; CACHE.mkdir(exist_ok=True)
@@ -273,6 +332,12 @@ def put(it, y, sr, info):
     sf.write(dest, y, sr, subtype="PCM_16")
     meta.write_text(json.dumps({**it, **info, "voice": VOICE}, ensure_ascii=False), "utf-8")
     shutil.copy(dest, c.with_suffix(".wav")); shutil.copy(meta, c.with_suffix(".json"))
+
+
+def save_take(wav, candidate, text, *, selected=False):
+    info = {k: v for k, v in candidate.items() if k not in {"y", "sr", "ws", "h2t", "wav"}}
+    info.update(say=text, selected=selected, voice=VOICE)
+    wav.with_suffix(".json").write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", "utf-8")
 
 
 def synth(text, budget, prefix):
@@ -370,7 +435,7 @@ def chunked(items):
 
 def run_chunk(g):
     """一组句子一口气念 N 遍，挑一遍，变速，按逐词时间在句间最安静处切开"""
-    says = [it["say"] if re.search(r"[.?!,;:]['\")]*$", it["say"]) else it["say"] + "." for it in g]
+    says = [it["say"] if a.plain_script or re.search(r"[.?!,;:]['\")]*$", it["say"]) else it["say"] + "." for it in g]
     text = " ".join(says); toks, owner = [], []
     for k, s in enumerate(says): toks += s.split(); owner += [k]*len(s.split())
     punct = [bool(re.search(r"[,.;:?!]['\")]*$", t)) for t in toks]
@@ -378,22 +443,30 @@ def run_chunk(g):
     for t in range(a.takes):
         p = synth(text, budget, str(WORK/f"{tag}_t{t}"))
         y, sr = sf.read(p, dtype="float32", always_2d=True); y = trim(y[:, 0], sr)
-        sf.write(TAKES/f"{tag}_t{t}.wav", y, sr, subtype="PCM_16")
-        heard, ws = heard_words(TAKES/f"{tag}_t{t}.wav")
-        ratio = match(text, heard)
+        wav = TAKES/f"{tag}_t{t}.wav"
+        sf.write(wav, y, sr, subtype="PCM_16")
+        heard, ws = heard_words(wav)
+        comparison = match_details(text, heard)
         A = [norm(x) for x in toks]; B = [norm(x["w"]) for x in ws]; h2t = {}
         for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, A, B, autojunk=False).get_opcodes():
             if op == "equal" or (op == "replace" and i2 - i1 == j2 - j1): h2t.update({j1 + k: i1 + k for k in range(i2 - i1)})
         rate = syllables(text)/speech_secs(y, sr); chop = stumbles(y, sr, ws, h2t, punct)
-        cand = {"y": y, "sr": sr, "take": t, "ratio": round(ratio, 3), "heard": heard, "ws": ws, "h2t": h2t,
+        cand = {"y": y, "sr": sr, "wav": wav, "take": t, "ratio": round(comparison["match_ratio"], 3),
+                "heard": heard, "ws": ws, "h2t": h2t, "dur": round(len(y)/sr, 3),
                 "chunk_rate": round(rate, 2), "stumbles": chop,
-                "penalty": chop + (abs(math.log(rate/a.rate))/math.log(1.05) if a.rate else 0)}
+                "penalty": chop + (abs(math.log(rate/a.rate))/math.log(1.05) if a.rate and rate else 0),
+                **comparison, **tail_metrics(y, sr)}
         if LIKE: cand["like"] = likeness(y, sr)
+        cand["warnings"] = take_warnings(cand)
+        save_take(wav, cand, text)
         cands.append(cand)
-    # 先看念没念对：只在吻合度最高的几遍里挑（和最高的差 0.01 以内；整段长，错一个词也有 0.97，所以不能只卡 0.95），
-    # 再看卡顿少、语速接近 --rate（差 5% 约等于 1 秒卡顿）
-    top = max(c["ratio"] for c in cands)
-    best = min((c for c in cands if c["ratio"] >= top - .01), key=lambda c: c["penalty"])
+    if EN:
+        # 英文沿用原方案：从和最高吻合度差 0.01 以内的候选里挑最顺的一遍。
+        top = max(c["ratio"] for c in cands)
+        best = min((c for c in cands if c["ratio"] >= top - .01), key=lambda c: c["penalty"])
+    else:
+        best = max(cands, key=lambda c: chinese_rank(c, -c["penalty"]))
+    save_take(best["wav"], best, text, selected=True)
     y, sr, ws = best["y"], best["sr"], best["ws"]; f = 1.0
     if a.fit_rate and a.rate:
         y, f = fit(y, sr, text); ws = [{**x, "s": x["s"]/f, "e": x["e"]/f} for x in ws]
@@ -414,16 +487,20 @@ def run_chunk(g):
         piece = cap_pauses(trim(y[edges[k]:edges[k + 1]], sr), sr)
         mine = [x["w"] for x in ws if edges[k]/sr <= (x["s"] + x["e"])/2 < edges[k + 1]/sr]
         heard = " ".join(mine); dur = len(piece)/sr
+        comparison = match_details(it["say"], heard)
         info = {"take": best["take"], "chunk": [g[0]["i"], g[-1]["i"]], "chunk_ratio": best["ratio"], "stumbles": best["stumbles"],
-                "ratio": round(match(it["say"], heard), 3),
+                "ratio": round(comparison["match_ratio"], 3), **comparison, **tail_metrics(piece, sr),
                 "heard": heard, "dur": round(dur, 3), "cps": round(len(it["say"].split())/max(dur, .1), 2),
                 "syl_rate": round(syllables(it["say"])/speech_secs(piece, sr), 2), "chunk_rate": best["chunk_rate"], "stretch": f,
                 "st_std": pitch_spread(piece, sr), **({"like": best["like"]} if "like" in best else {})}
+        info["warnings"] = take_warnings(info)
         put(it, piece, sr, info)
         if info["ratio"] < .98: print(f"  注意：第 {it['i']} 句听着像「{heard}」，稿子是「{it['say']}」，听一下", flush=True)
     print(tag, g[0]["section"], f"{len(g)} 句", "ratio", best["ratio"], "stumbles", best["stumbles"], "rate", best["chunk_rate"], "x", f,
           "|", best["heard"][:60], f"[{round(time.time()-t0)}s]", flush=True)
-    if best["ratio"] < .95: print(f"  注意：{tag} 这组 {a.takes} 遍都没念对（最好 {best['ratio']}），听一下或加 --takes 再跑", flush=True)
+    if best["ratio"] < .95: print(f"  注意：{tag} 这组吻合度 {best['ratio']}，建议回听或重配", flush=True)
+    if not EN and best["warnings"]:
+        print(f"  注意：{tag} 选中遍：{'；'.join(best['warnings'])}", flush=True)
 
 
 if a.chunk_words:
@@ -442,36 +519,43 @@ for it in ([] if a.chunk_words else items):
     secs = len(it["say"].split())/2.6 if EN else len(it["say"])/4.0
     best, budget = None, int(secs*12*1.8)+40
     for t in range(a.takes):
-        p = synth(speak_text(it["say"]), budget, str(WORK/f"L{it['i']:03d}_t{t}"))
+        text = it["say"] if a.plain_script else speak_text(it["say"])
+        p = synth(text, budget, str(WORK/f"L{it['i']:03d}_t{t}"))
         y, sr = sf.read(p, dtype="float32", always_2d=True); y = trim(y[:, 0], sr)
-        sf.write(TAKES/f"L{it['i']:03d}_t{t}.wav", y, sr, subtype="PCM_16")
+        wav = TAKES/f"L{it['i']:03d}_t{t}.wav"
+        sf.write(wav, y, sr, subtype="PCM_16")
         heard = asr(p)
-        ratio = match(it["say"], heard)
+        comparison = match_details(it["say"], heard)
+        ratio = comparison["match_ratio"]
         s = pitch_spread(y, sr); dur = len(y)/sr
         # 语速：中文按字/秒，英文按词/秒
         cps = (len(it["say"].split()) if EN else len(norm(it["say"])))/max(dur, .1)
         lo, hi = (2.0, 3.9) if EN else (2.5, 8.5)
-        # 念对字是第一位的：吻合度差 0.05 就压过起伏的差别（做片时遇到过，0.94 的那遍起伏大，被挑中了，结果"不装"念得像"不中"）
-        # 语速异常的扣分；吻合度差不多时，才看起伏
-        pen, end_lvl, decay = end_penalty(y, sr)
-        score = s + (-6 if ratio < .9 else 0) + (-4 if cps < lo or cps > hi else 0) + 25*ratio - pen
-        cand = {"y": y, "sr": sr, "take": t, "ratio": round(ratio, 3), "st_std": s,
-                "heard": heard, "dur": round(dur, 3), "cps": round(cps, 2), "end_db": end_lvl, "decay_ms": decay}
-        if EN: cand["syl_rate"] = round(syllables(it["say"])/speech_secs(y, sr), 2)
-        # 像不像你：相似度差 0.003 约等于 1 分（同一句几遍之间一般差 0.001 到 0.005）
-        if LIKE: cand["like"] = likeness(y, sr); score += 300*(cand["like"] - .98)
-        if EN and a.rate: score -= 40*abs(math.log(cand["syl_rate"]/a.rate))
-        # 英文先看念没念对（吻合度 0.95 以上的排前面），再比像不像、语速和起伏
-        cand["score"] = (ratio >= .95 if EN else True, round(score, 3))
+        prosody = s - (4 if cps < lo or cps > hi else 0)
+        cand = {"y": y, "sr": sr, "wav": wav, "take": t, "ratio": round(ratio, 3), "st_std": s,
+                "heard": heard, "dur": round(dur, 3), "cps": round(cps, 2), **comparison, **tail_metrics(y, sr)}
+        if LIKE: cand["like"] = likeness(y, sr)
+        if EN:
+            cand["syl_rate"] = round(syllables(it["say"])/speech_secs(y, sr), 2)
+            score = s + (-6 if ratio < .9 else 0) + (-4 if cps < lo or cps > hi else 0) + 25*ratio - cand["end_penalty"]
+            if LIKE: score += 300*(cand["like"] - .98)
+            if a.rate: score -= 40*abs(math.log(cand["syl_rate"]/a.rate))
+            cand["score"] = (ratio >= .95, round(score, 3))
+        else:
+            cand["score"] = chinese_rank(cand, prosody)
+        cand["warnings"] = take_warnings(cand)
+        save_take(wav, cand, text)
         if best is None or cand["score"] > best["score"]: best = cand
-    keep = ("take", "ratio", "st_std", "heard", "dur", "cps", "syl_rate", "like", "end_db", "decay_ms")
+    save_take(best["wav"], best, text, selected=True)
+    keep = ("take", "ratio", "st_std", "heard", "dur", "cps", "syl_rate", "like", "end_db", "decay_ms", "end_penalty",
+            "possible_cutoff", "warnings", "text_match", "pinyin_match", "number_match", "match_ratio")
     info = {k: best[k] for k in keep if k in best}; y = best["y"]
     if EN and a.fit_rate and a.rate:
         y, info["stretch"] = fit(y, best["sr"], it["say"]); y = cap_pauses(y, best["sr"])
         info.update(dur=round(len(y)/best["sr"], 3), syl_rate=round(syllables(it["say"])/speech_secs(y, best["sr"]), 2))
     put(it, y, best["sr"], info)
-    if best.get("end_db", -99) > -30 or best.get("decay_ms", 999) < 25:
-        print(f"  注意：第 {it['i']} 句 {a.takes} 遍的收尾都不干净（结尾 {best['end_db']} dB，落下 {best['decay_ms']} 毫秒），加 --takes 重配这一句", flush=True)
+    if best["warnings"]:
+        print(f"  注意：第 {it['i']} 句选中第 {best['take'] + 1} 遍：{'；'.join(best['warnings'])}", flush=True)
     print(it["i"], it["section"], info["dur"], "s", info.get("syl_rate", best["cps"]), "syl/s" if EN else "cps",
           "ratio", best["ratio"], *(["like", best["like"]] if LIKE else []), "|", best["heard"][:60],
           f"[{round(time.time()-t0)}s]", flush=True)

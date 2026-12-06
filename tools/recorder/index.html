@@ -6,95 +6,124 @@
 <title>录音</title>
 <style>
 :root{
-  --bg:#f6f6f4;--card:#ffffff;--ink:#1b1c1e;--muted:#6b6d72;--line:#e3e3df;
-  --rec:#d92d20;--ok:#12805c;--warn:#b25e09;--accent:#1b1c1e;--on-accent:#ffffff;
-  --ok-bg:#e7f5ef;--warn-bg:#fdf1e1;--rec-bg:#fdeceb;--bar:#c9cac6;--soft:#f0f0ec;
+  color-scheme:dark;--bg:#141414;--ink:#bac4b8;--muted:#9aa298;--line:#464b45;
+  --soft:#1b1e1b;--bar:#a3b29f;--rec:#f08f79;--ok:#bad3aa;--warn:#edc781;
+  --ok-bg:#253023;--warn-bg:#352e20;--normal: "Helvetica Neue","PingFang SC",sans-serif;
+  --mono:"IBM Plex Mono","SFMono-Regular",Consolas,monospace;
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#141517;--card:#1e1f22;--ink:#f0f0ee;--muted:#a0a2a7;--line:#303236;
-  --rec:#f97066;--ok:#4cc38a;--warn:#f0a94b;--accent:#f0f0ee;--on-accent:#141517;
-  --ok-bg:#16302a;--warn-bg:#33270f;--rec-bg:#3a1a18;--bar:#4a4c50;--soft:#26272b;
-}}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC",sans-serif}
-.wrap{max-width:920px;margin:0 auto;padding:20px 16px 32px;display:grid;gap:14px}
-header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-h1{font-size:20px;margin:0;font-weight:650}
-.sub{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
-.intro{font-size:14px;color:var(--muted);white-space:pre-line}
-.mic{display:grid;gap:10px}
-.mic-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-select{flex:1 1 220px;min-width:0;font:inherit;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-button{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;cursor:pointer}
-button:hover:not(:disabled){border-color:var(--muted)}
-button:disabled{opacity:.45;cursor:default}
-button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
-kbd{font:12px ui-monospace,Menlo,monospace;opacity:.65;margin-left:6px}
-.meter{display:flex;gap:12px;align-items:center}
-canvas{flex:1;min-width:0;height:44px;width:100%;display:block}
-.peak{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);white-space:nowrap;min-width:92px;text-align:right}
-.err{color:var(--rec);font-size:14px}
-.chip{display:inline-block;font-size:13px;padding:3px 10px;border-radius:999px;background:var(--line);color:var(--ink)}
-.chip.ok{background:var(--ok-bg);color:var(--ok)}
-.chip.warn{background:var(--warn-bg);color:var(--warn)}
-.read{display:grid;gap:14px}
-.tag{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-.tag b{font-size:15px}
-.tag span{color:var(--muted);font-size:14px}
-.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
-.place{font-size:17px;font-weight:650;padding:8px 12px;border-radius:10px;background:var(--soft)}
-.place small{display:block;font-weight:400;font-size:13px;color:var(--muted)}
-.note{font-size:14px;color:var(--muted);white-space:pre-line}
-.script{font-size:clamp(22px,3.1vw,29px);line-height:1.7;font-weight:500;margin:0}
-.script.prompt{font-size:clamp(19px,2.5vw,24px)}
-.script.lines{font-size:clamp(24px,3.4vw,32px)}
-.explain{font-size:14px;line-height:1.65;background:var(--soft);border-radius:10px;padding:12px 14px}
-.explain h3{font-size:15px;margin:0 0 6px}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.6 var(--normal)}
+.wrap{max-width:1720px;margin:auto;padding:24px clamp(20px,4.2vw,72px) 32px}
+.mast{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line);padding:0 0 16px}
+.studio-back{display:inline-flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-size:14px;padding:5px 0}
+.studio-back::before{content:"←";transition:transform .18s}
+.studio-back:hover::before{transform:translateX(-3px)}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;margin:clamp(30px,4.5vw,64px) 0 clamp(20px,2.8vw,44px)}
+h1{font-size:clamp(44px,5.7vw,94px);margin:0;font-weight:500;line-height:1.06;letter-spacing:-.075em;overflow-wrap:anywhere}
+.count{font:12px/1.5 var(--mono),var(--normal);color:var(--muted);font-variant-numeric:tabular-nums}
+.sub,.intro,.note,.explain,.roomres .lab,.tag span{color:var(--muted)}
+.sub{font-size:13px;overflow-wrap:anywhere}
+.work{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(265px,1fr);align-items:start;gap:clamp(32px,5.8vw,110px)}
+.sequence{display:grid;min-width:0}
+.section-title{font-size:15px;font-weight:500;margin:0}
+.mic,.read,.list,.intro,.done-banner{border-top:1px solid var(--line);min-width:0}
+.intro{font-size:14px;line-height:1.8;white-space:pre-line;padding:15px 0}
+.mic{display:grid;gap:10px;padding:18px 0}
+.mic-row,.actions,.chips,.roomres{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.mic-row .sub{max-width:65ch}
+button,.next-link,select,.done-message{font:inherit;border-radius:1px;color:var(--ink);background:var(--bg);border:1px solid var(--line)}
+button,.next-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:9px 15px;font-size:14px;text-align:center;text-decoration:none;cursor:pointer;transition:background-color .17s,color .17s,border-color .17s}
+button:hover:not(:disabled),.next-link:hover{background:var(--soft);border-color:var(--ink)}
+button.primary,.next-link,.cell.cur{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button.primary:hover:not(:disabled),.next-link:hover,.cell.cur:hover{background:#d5dfd2;color:var(--bg)}
+button:disabled{border-color:#383c37;color:#788075;cursor:default}
+button.primary:disabled{background:var(--soft)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+select{flex:1 1 210px;min-width:0;padding:9px 12px;font-size:14px;min-height:44px}
+kbd{font:11px/1 var(--mono);border:1px solid currentColor;padding:3px 4px;margin-left:9px;opacity:.76}
+.meter{display:flex;gap:14px;align-items:center;margin-top:6px}
+canvas{flex:1;min-width:0;height:40px;width:100%;display:block}
+.peak{font:12px/1.5 var(--mono),var(--normal);font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap;text-align:right}
+.err,.cue.go{color:var(--rec)}
+.err{font-size:14px}
+#connectionErr{padding:12px 0}
+.chip,.badge{display:inline-block;font-size:12px;line-height:1.5;border-left:2px solid var(--line);background:var(--soft);padding:3px 7px}
+.chip.ok,.cell.done{color:var(--ok);background:var(--ok-bg)}
+.chip.warn,.cell.warned,.diff mark{color:var(--warn);background:var(--warn-bg)}
+.badge{margin:0 4px 4px 0;color:var(--muted)}
+.read{padding:22px 0 24px;display:grid;gap:12px}
+.tag{display:grid;gap:6px}
+.tag h2{margin:0;font-size:clamp(24px,2.6vw,44px);font-weight:500;line-height:1.25;letter-spacing:-.04em;scroll-margin-block:16px}
+.tag span{font-size:14px}
+.tag .badge{font-size:12px}
+#tagBadges:empty,.cue:empty,.chips:empty,.diff:empty{display:none}
+.place{font-size:16px;color:var(--ink);font-weight:500;padding-left:12px;border-left:2px solid var(--ink)}
+.place small{display:block;font-size:13px;color:var(--muted);font-weight:400}
+.note,.explain{font-size:14px;line-height:1.75}
+.note{white-space:pre-line}
+.explain{border-top:1px solid var(--line);margin-top:8px;padding-top:12px}
+.explain summary{font-size:14px;font-weight:500;color:var(--ink);cursor:pointer}
 .explain ul{margin:6px 0 0;padding-left:20px}
-.explain p{margin:0}
-.roomres{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline}
-.roomres .big{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums}
-.roomres .lab{font-size:13px;color:var(--muted)}
-.cue{min-height:30px;font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}
+.explain p{margin:8px 0 0}
+.script{font-size:clamp(26px,2.8vw,46px);line-height:1.47;letter-spacing:-.035em;font-weight:450;margin:7px 0 13px;overflow-wrap:anywhere}
+.script.prompt{font-size:clamp(22px,2.3vw,35px)}
+.roomres{align-items:baseline;gap:18px}
+.roomres .big{font:500 clamp(20px,2.3vw,29px)/1.3 var(--mono);font-variant-numeric:tabular-nums}
+.roomres .lab{font-size:13px}
+.cue{font-size:15px;font-weight:500;display:flex;align-items:center;gap:10px}
 .cue.lead{color:var(--muted)}
-.cue.go{color:var(--rec)}
-.dot{width:11px;height:11px;border-radius:50%;background:var(--rec);animation:p 1s infinite}
-@keyframes p{50%{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.dot{animation:none}}
-.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-#rec{min-width:170px;padding:12px 20px;font-size:17px}
-#rec.on{background:var(--rec);border-color:var(--rec);color:#fff}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--rec);animation:pulse 1.3s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+#rec{font-weight:600}
+#rec.on{background:var(--rec);border-color:var(--rec);color:var(--bg)}
 .result{display:grid;gap:8px;font-size:14px}
-.chips{display:flex;gap:8px;flex-wrap:wrap}
 .diff{color:var(--muted)}
-.diff mark{background:var(--warn-bg);color:var(--warn);padding:0 3px;border-radius:4px}
-.rows{display:grid;gap:8px}
-.row{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:10px;align-items:center}
-.row .rowh{font-size:13px;color:var(--muted);line-height:1.3}
-.row .rowh .badge{margin-left:4px}
+.diff mark{padding:0 3px}
+.list{padding-top:14px}
+.rows{display:grid;margin-top:10px}
+.row{display:grid;gap:5px;border-top:1px solid var(--line);padding:10px 0}
+.rowh{font-size:13px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.rowh .badge{margin-left:6px}
 .row.skip .rowh{text-decoration:line-through}
-.cells{display:flex;gap:6px;flex-wrap:wrap}
-.cell{padding:7px 8px;min-width:64px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
-.cell.cur{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
-.cell.done{background:var(--ok-bg);color:var(--ok);border-color:transparent}
-.cell.warned{background:var(--warn-bg);color:var(--warn);border-color:transparent}
-.cell.skipped{opacity:.5}
-.cell.cur.done,.cell.cur.warned{border-color:var(--ink)}
-.done-banner{background:var(--ok-bg);color:var(--ok);border-radius:12px;padding:12px 16px;font-weight:600}
-@media (max-width:560px){.row{grid-template-columns:1fr}}
+.cells{display:flex;gap:5px;flex-wrap:wrap}
+.cell{min-height:35px;min-width:52px;padding:5px 8px;font:12px/1.3 var(--mono)}
+.cell.cur{outline:1px solid var(--ink);outline-offset:2px}
+.cell.skipped{color:var(--muted)}
+.done-banner{padding:18px 0 24px;color:var(--ok)}
+.done-banner .actions{margin-top:10px}
+.done-message{flex:1 1 250px;min-width:0;font-size:14px;padding:8px 10px}
+footer{margin-top:clamp(28px,5vw,72px);padding-top:12px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:no-preference){
+  header{animation:enter .48s cubic-bezier(.2,.65,.2,1) both}
+  @keyframes enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+}
+@media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+@media(max-width:760px){
+  .wrap{padding:16px 18px 26px}.work{grid-template-columns:minmax(0,1fr);gap:14px}
+  header{gap:9px;flex-direction:column;align-items:flex-start}
+  .row{grid-template-columns:minmax(90px,.65fr) minmax(0,1.35fr);align-items:center}
+  .cell{min-height:42px}.actions{align-items:stretch}
+}
+@media(max-width:400px){
+  h1{font-size:clamp(32px,10.5vw,42px)}.actions button,.mic-row button{padding-inline:10px}
+  .row{grid-template-columns:minmax(0,1fr)}.tag h2{overflow-wrap:anywhere}
+}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div class="wrap">
+  <div class="mast">
+    <span class="sub" id="localNote"></span>
+    <a class="studio-back" id="studioBack" href="/" hidden>返回工作台</a>
+  </div>
   <header>
     <h1 id="title"></h1>
-    <div class="sub"><span id="progress"></span> · <span id="localNote"></span></div>
+    <span id="progress" class="count"></span>
   </header>
-  <div class="sub" id="outPath"></div>
-
+  <div class="err" id="connectionErr" role="alert" hidden></div>
+  <div class="work">
+  <main class="sequence">
   <section class="card intro" id="intro" hidden></section>
 
   <section class="card mic" aria-label="mic">
@@ -111,14 +140,16 @@ canvas{flex:1;min-width:0;height:44px;width:100%;display:block}
     </div>
     <div class="sub" id="meterHint" hidden></div>
     <div class="err" id="micErr" hidden></div>
-    <div class="sub" id="asrNote" hidden></div>
+    <div class="mic-row" id="asrStatus" hidden>
+      <div class="sub" id="asrNote"></div>
+      <button id="retryAsr" hidden></button>
+    </div>
   </section>
 
-  <section class="card read" aria-label="take">
-    <div class="tag"><b id="tagName"></b><span id="tagHint"></span><span id="tagBadges"></span></div>
+  <section class="card read" aria-labelledby="tagName">
+    <div class="tag"><h2 id="tagName" tabindex="-1"></h2><span id="tagHint"></span><span id="tagBadges"></span></div>
     <div class="place" id="placeBox" hidden></div>
     <div class="note" id="note" hidden></div>
-    <div class="explain" id="explain" hidden></div>
     <p class="script" id="script"></p>
     <div class="cue" id="cue" role="status"></div>
     <div class="actions">
@@ -129,30 +160,49 @@ canvas{flex:1;min-width:0;height:44px;width:100%;display:block}
       <button id="skipBtn" hidden></button>
       <input type="file" id="file" accept="audio/*,.m4a,.wav,.aif,.aiff,.caf,.mp3,.flac" hidden>
     </div>
+    <div class="sub" id="takeGuide"></div>
+    <div class="explain" id="explain" hidden></div>
     <div class="result" id="result" hidden>
       <div class="roomres" id="roomRes" hidden></div>
       <div class="chips" id="chips"></div>
+      <div id="transcript" hidden></div>
       <div class="diff" id="diff"></div>
     </div>
   </section>
 
-  <div class="done-banner" id="doneBanner" hidden></div>
+  <section class="done-banner" id="doneBanner" hidden>
+    <div id="doneStatus" role="status"></div>
+    <div class="sub" id="doneHint" hidden></div>
+    <div class="actions">
+      <a class="next-link" id="nextStep" hidden></a>
+      <input class="done-message" id="doneMessage" readonly hidden>
+      <button id="copyDone" hidden></button>
+      <span class="sub" id="copyStatus" role="status" hidden></span>
+    </div>
+  </section>
 
-  <section class="card" aria-label="progress">
+  </main>
+  <section class="list" aria-labelledby="listTitle">
+    <h2 class="section-title" id="listTitle"></h2>
     <div class="rows" id="grid"></div>
   </section>
+  </div>
+  <footer class="sub" id="outPath"></footer>
 </div>
 
 <script>
 const $ = s => document.querySelector(s);
+const studioRoute = /^\/record\/?$/.test(location.pathname);
+const studioBack = $('#studioBack');
+studioBack.hidden = !studioRoute;
 const L = {
 zh:{
-  title:'录音', local:'录音只保存在这台电脑上', savedTo:'保存到 {0}', progress:'必录 {0} / {1}',
+  title:'录音', listTitle:'录音清单', device:'麦克风设备', back:'返回工作台', local:'录音只保存在这台电脑上', savedTo:'保存到 {0}', progress:'必录已保存且可回放 {0} / {1}',
   enable:'开启麦克风', noise:'快速测噪声（3 秒，不保存）', quietPls:'请保持安静…',
   peakNone:'峰值 --', peak:'峰值 {0} dB', meterHint:'念的时候，峰值保持在 -18 到 -6 dB 最好。',
   snrLive:'信噪比约 {0} dB',
   micDenied:'麦克风权限被拒绝。请到“系统设置 → 隐私与安全性 → 麦克风”里允许当前应用。',
-  micNone:'没有找到麦克风，请检查连接。', micFail:'麦克风打不开：{0}', micAlt:' 也可以把 http://127.0.0.1:{0} 复制到 Chrome 里打开。',
+  micNone:'没有找到麦克风，请检查连接。', micFail:'麦克风打不开：{0}', micAlt:' 也可以把这个地址复制到 Chrome 里打开：{0}',
   noMic:'当前窗口不支持录音',
   rec:'开始录音', stop:'结束录音', redo:'重录这一条', play:'听一遍', next:'下一条', space:'空格',
   importBtn:'导入文件', skip:'跳过这一组', unskip:'取消跳过',
@@ -163,7 +213,15 @@ zh:{
   type:{read:'照稿念', free:'随便说', room:'房间声', env:'同一段话，换地方或换读法', import:'手机录音'},
   takeN:'第 {0} 遍', lineN:'第 {0} 句', partN:'第 {0} 段', optional:'可选', feeds:'用在 {0}',
   place:'地点：{0}', group:'同一段话一共要录 {0} 个版本，这是第 {1} 个。手机或电脑和嘴的距离、角度，每个版本都保持一样。',
-  saved:'{0} 秒 · 已保存', imported:'{0} 秒 · 已导入',
+  saved:'{0} 秒 · 已保存，可以回放', imported:'{0} 秒 · 已导入，可以回放',
+  guideMic:'先点「开启麦克风」，并在浏览器弹窗里点「允许」。',
+  guideRoom:'点「开始录音」，保持安静，等它自动结束。',
+  guideRead:'点「开始录音」。等提示再开口，念完留 1 秒，再点「结束录音」。',
+  guideFree:'点「开始录音」。等提示再开口，按页面提示自然说一段，留 1 秒再结束。',
+  guideSaved:'点「听一遍」，确认说完了、声音清楚，再点「下一条」。',
+  guideRecheck:'先点「听一遍」核对提示，确实有问题再重录。没听出问题就继续下一条。',
+  playError:'这条录音暂时无法回放。检查下方进度，必要时重新录制或导入。',
+  connectionErr:'录音服务暂时连不上。重新打开录音页后刷新，已保存的文件还在。',
   w:{clip:'有爆音，离麦克风远一点再录', quiet:'声音偏小，靠近一点再录', noise:'底噪偏大，关掉风扇和空调，或者换个安静的地方',
      echo:'尾音拖得长，回声偏重：离墙远一点，或者换个软装多的房间', short:'这条偏短，可以再多说一点',
      events:'这几秒里有说话声或者别的响声，保持安静再录一遍', noisy:'偏吵：先关空调风扇、关上门窗，或者换个房间再测'},
@@ -171,20 +229,28 @@ zh:{
   levelOk:'音量和底噪正常', snr:'信噪比 {0} dB', snrRoom:'比房间声高 {0} dB', tail:'字尾衰减 {0} dB', rate:'语速 {0} 字/秒',
   roomFloor:'本房间底噪 {0} dBFS', noRoom:'这个地方还没录房间声',
   asrPend:'正在核对文字…', asrPendFree:'正在转写…', asrDone:'已转写', asrMatch:'和稿子一致', asrDiff:'有 {0} 处和稿子不同',
+  transcript:'识别文字', noSpeech:'这条录音没有识别出文字，可以点「听一遍」检查。',
   asrMaybe:'语音识别也可能听错，你自己判断要不要重录。', asrLine:'稿子 {0} → 听到 {1}', none:'（无）',
-  asrErr:'文字核对失败，可以继续录', asrOff:'这台电脑上没有 Whisper（mlx-whisper），不做文字核对，录音照常保存。', asrLoading:'Whisper 正在加载，第一条可能要等一会儿才出核对结果。',
+  asrErr:'这一条暂时核对不了文字，可以先听录音。', asrOff:'文字核对已关闭，录音照常保存。',
+  asrLoading:'文字核对模型正在准备。可以继续录，准备好后会核对已保存的录音。',
+  asrUnavailable:'文字核对模型暂时没准备好。录音照常保存，你可以回放检查，再点「重试文字核对」。',
+  asrMissing:'缺少文字核对组件。可以继续录音，先用「听一遍」检查。',
+  retryAsr:'重试文字核对',
   rmMed:'底噪中位数', rmP10:'最安静的 10%', verdict:{quiet:'很安静', ok:'可以录', noisy:'偏吵'},
-  roomExplain:'<h3>这一步在量什么</h3><p>克隆模型会把录音里的一切都学过去：空调的嗡嗡声、房间的回声，参考里有什么，克隆出来就带着什么。所以先什么都别说，录 {0} 秒房间本来的声音，量一下底噪。按空格开始，到时间会自己停。</p><ul><li><b>dBFS</b>：数字录音的电平，0 是最响，越往负越安静。</li><li><b>底噪中位数</b>：这几秒里大部分时间的底噪。低于 {1} 算很安静；{1} 到 {2} 可以录；高于 {2} 就偏吵，先关空调风扇、关上门窗，或者换个房间再测。</li><li><b>最安静的 10%</b>：这几秒里最安静那一小段的电平。它和中位数差不多，说明是一直都在的底噪（空调、冰箱、电脑风扇）；差得多，说明有时有时无的声音（车声、说话声）。</li><li>后面每一条，人声要比底噪高 {3} dB 以上，这个差叫<b>信噪比</b>，每条录完都会显示。</li></ul>',
+  roomExplain:'<details><summary>这一步在量什么</summary><p>克隆模型会把录音里的一切都学过去：空调的嗡嗡声、房间的回声，参考里有什么，克隆出来就带着什么。所以先什么都别说，录 {0} 秒房间本来的声音，量一下底噪。按空格开始，到时间会自己停。</p><ul><li><b>dBFS</b>：数字录音的电平，0 是最响，越往负越安静。</li><li><b>底噪中位数</b>：这几秒里大部分时间的底噪。低于 {1} 算很安静；{1} 到 {2} 可以录；高于 {2} 就偏吵，先关空调风扇、关上门窗，或者换个房间再测。</li><li><b>最安静的 10%</b>：这几秒里最安静那一小段的电平。它和中位数差不多，说明是一直都在的底噪（空调、冰箱、电脑风扇）；差得多，说明有时有时无的声音（车声、说话声）。</li><li>后面每一条，人声要比底噪高 {3} dB 以上，这个差叫<b>信噪比</b>，每条录完都会显示。</li></ul></details>',
   importExplain:'这一条不在页面上录。按上面的说明用手机录好，传到这台电脑上（比如用隔空投送），再点「导入文件」选它，m4a 和 wav 都可以。也可以先跳过，回头再导。',
-  done:'必录的 {0} 条都录好了，回到对话告诉我一声就行。', skipped:'跳过', mark:{ok:'✓', bad:'!'}
+  done:'{0} 条必录音频均已保存，可以回放。', doneChat:'复制下面这句话，发回原来的对话。',
+  doneMessage:'录音已录完，必录 {0} 条都能回放，请继续检查参考音频。',
+  nextStep:'下一步 · 检查参考音频', copyDone:'复制消息', copied:'已复制', copyManual:'已选中消息，请按复制键。',
+  skipped:'跳过', mark:{ok:'✓', bad:'!'}
 },
 en:{
-  title:'Recorder', local:'Recordings stay on this computer', savedTo:'Saving to {0}', progress:'Required {0} / {1}',
+  title:'Recorder', listTitle:'Recording list', device:'Microphone device', back:'Back to Studio', local:'Recordings stay on this computer', savedTo:'Saving to {0}', progress:'Required saved and playable {0} / {1}',
   enable:'Turn on microphone', noise:'Quick noise check (3 s, not saved)', quietPls:'Stay quiet…',
   peakNone:'Peak --', peak:'Peak {0} dB', meterHint:'While reading, keep peaks between -18 and -6 dB.',
   snrLive:'SNR about {0} dB',
   micDenied:'Microphone access was denied. Allow it in System Settings → Privacy & Security → Microphone.',
-  micNone:'No microphone found. Check the connection.', micFail:'Could not open the microphone: {0}', micAlt:' You can also open http://127.0.0.1:{0} in Chrome.',
+  micNone:'No microphone found. Check the connection.', micFail:'Could not open the microphone: {0}', micAlt:' You can also open this address in Chrome: {0}',
   noMic:'This window cannot record',
   rec:'Record', stop:'Stop', redo:'Record again', play:'Play', next:'Next', space:'Space',
   importBtn:'Import file', skip:'Skip this set', unskip:'Undo skip',
@@ -195,7 +261,15 @@ en:{
   type:{read:'Read', free:'Free talk', room:'Room tone', env:'Same text, different place or reading', import:'Phone recording'},
   takeN:'Take {0}', lineN:'Line {0}', partN:'Part {0}', optional:'optional', feeds:'for {0}',
   place:'Place: {0}', group:'This text is recorded in {0} versions; this is number {1}. Keep the same distance and angle every time.',
-  saved:'{0} s · saved', imported:'{0} s · imported',
+  saved:'{0} s · saved and playable', imported:'{0} s · imported and playable',
+  guideMic:'Click Turn on microphone and choose Allow in the browser.',
+  guideRoom:'Click Record and stay quiet. The recording stops by itself.',
+  guideRead:'Click Record, wait for the prompt, then read. Wait one second after speaking and click Stop.',
+  guideFree:'Click Record and wait for the prompt. Talk naturally, wait one second, then click Stop.',
+  guideSaved:'Play it back to check the recording, then click Next.',
+  guideRecheck:'Play it back before deciding whether to record it again.',
+  playError:'This file could not be played. Check the progress and record or import it again if needed.',
+  connectionErr:'Could not reach the recorder. Reopen or refresh this page. Saved files are still on disk.',
   w:{clip:'Clipping: move back a little', quiet:'Too quiet: move a little closer', noise:'Too much background noise: turn off fans and AC, or find a quieter room',
      echo:'Long tails, strong echo: move away from walls or use a softer room', short:'A bit short, say a little more',
      events:'Something made a sound during the silence. Stay quiet and try again', noisy:'Noisy: turn off AC and fans, close doors and windows, or change rooms'},
@@ -203,12 +277,20 @@ en:{
   levelOk:'Level and noise look fine', snr:'SNR {0} dB', snrRoom:'{0} dB above room tone', tail:'Word-end drop {0} dB', rate:'{0} words/s',
   roomFloor:'Room floor {0} dBFS', noRoom:'No room tone for this place yet',
   asrPend:'Checking the words…', asrPendFree:'Transcribing…', asrDone:'Transcribed', asrMatch:'Matches the script', asrDiff:'{0} differences from the script',
+  transcript:'Transcript', noSpeech:'No words were recognized. Play the recording to check.',
   asrMaybe:'Speech recognition can be wrong too; decide for yourself whether to redo it.', asrLine:'script {0} → heard {1}', none:'(none)',
-  asrErr:'Word check failed; you can keep going', asrOff:'Whisper (mlx-whisper) is not available, so there is no word check. Takes are still saved.', asrLoading:'Whisper is loading; the first check may take a moment.',
+  asrErr:'Could not check the words in this recording. You can play it back.', asrOff:'Word checks are off. Recordings will still be saved.',
+  asrLoading:'The word check is getting ready. Keep recording. Saved clips will be checked when it is ready.',
+  asrUnavailable:'The word check is temporarily unavailable. Keep recording, play clips back, or retry the word check.',
+  asrMissing:'The word check component is unavailable. You can keep recording and play your clips back.',
+  retryAsr:'Retry word check',
   rmMed:'Noise floor (median)', rmP10:'Quietest 10%', verdict:{quiet:'very quiet', ok:'fine to record', noisy:'noisy'},
-  roomExplain:'<h3>What this measures</h3><p>A cloning model learns everything in the recording, including the AC hum and the room echo. So first record {0} seconds of the room with nobody talking, to measure the noise floor. Press Space; it stops by itself.</p><ul><li><b>dBFS</b>: digital level, 0 is the loudest, more negative is quieter.</li><li><b>Median</b>: the floor most of the time. Below {1} is very quiet; {1} to {2} is fine; above {2} is noisy: turn off AC and fans, close the windows, or change rooms.</li><li><b>Quietest 10%</b>: the level of the quietest moments. Close to the median means steady noise (AC, fridge, computer fan); far below means on-and-off sounds (traffic, voices).</li><li>Every take after this should be at least {3} dB louder than the floor. That gap is the <b>SNR</b>, shown after each take.</li></ul>',
+  roomExplain:'<details><summary>What this measures</summary><p>A cloning model learns everything in the recording, including the AC hum and the room echo. So first record {0} seconds of the room with nobody talking, to measure the noise floor. Press Space; it stops by itself.</p><ul><li><b>dBFS</b>: digital level, 0 is the loudest, more negative is quieter.</li><li><b>Median</b>: the floor most of the time. Below {1} is very quiet; {1} to {2} is fine; above {2} is noisy: turn off AC and fans, close the windows, or change rooms.</li><li><b>Quietest 10%</b>: the level of the quietest moments. Close to the median means steady noise (AC, fridge, computer fan); far below means on-and-off sounds (traffic, voices).</li><li>Every take after this should be at least {3} dB louder than the floor. That gap is the <b>SNR</b>, shown after each take.</li></ul></details>',
   importExplain:'This one is not recorded on this page. Record it on your phone as described, send it to this computer (AirDrop works), then click Import file. m4a and wav both work. You can also skip it and import later.',
-  done:'All {0} required takes are done. Go back to the chat and say so.', skipped:'skipped', mark:{ok:'✓', bad:'!'}
+  done:'All {0} required takes are saved and playable.', doneChat:'Copy this message into the original chat.',
+  doneMessage:'I finished recording. All {0} required takes are playable. Please check the reference audio.',
+  nextStep:'Next: check reference audio', copyDone:'Copy message', copied:'Copied', copyManual:'Message selected. Press Copy.',
+  skipped:'skipped', mark:{ok:'✓', bad:'!'}
 }};
 let U = L.zh;
 const fmt = (s, ...a) => s.replace(/\{(\d)\}/g, (_, i) => a[+i]);
@@ -220,6 +302,7 @@ const LEAD_MS = 1000, TAIL_MS = 350, BLOCK = 2400;
 let S = {items:[], takes:{}, skipped:[], thresholds:{}}, SLOTS = [], BY = {}, cur = null;
 let ctx = null, stream = null, source = null, tap = null;
 let phase = 'off';              // off | idle | lead | rec | tail | saving | noise | importing
+let revision = 0, stateRequest = null, connected = false;
 let chunks = [], startAt = 0, leadTimer = null, tickTimer = null;
 let levels = [], recLevels = [], blockPeak = 0, blockSum = 0, blockN = 0, holdPeak = -120, noiseVals = null, quickFloor = null;
 const player = new Audio();
@@ -228,10 +311,36 @@ function index(){
   SLOTS = []; BY = {};
   S.items.forEach(it => it.slots.forEach(s => { const o = {...s, item:it}; SLOTS.push(o); BY[s.id] = o; }));
 }
-async function refresh(){
-  S = await (await fetch('/api/state')).json();
-  index(); render();
+function refresh(){
+  if (stateRequest && stateRequest.revision === revision) return stateRequest.promise;
+  const request = {revision};
+  stateRequest = request;
+  request.promise = (async () => {
+    try {
+      const response = await fetch('./api/state', {cache:'no-store'});
+      if (!response.ok) throw new Error(response.status);
+      const fresh = await response.json();
+      if (request.revision !== revision) return;
+      S = fresh; connected = true;
+      studioBack.hidden = !(studioRoute || S.next_url);
+      $('#connectionErr').hidden = true;
+      index();
+      if (cur == null) initPage();
+      render();
+    } catch {
+      if (request.revision === revision){
+        connected = false;
+        const err = $('#connectionErr');
+        err.textContent = U.connectionErr; err.hidden = false;
+        render();
+      }
+    } finally {
+      if (stateRequest === request) stateRequest = null;
+    }
+  })();
+  return request.promise;
 }
+const savedTake = id => S.takes[id]?.playable === false ? null : S.takes[id];
 const isSkipped = it => S.skipped.includes(it.key);
 const canIdle = () => phase === 'idle' || phase === 'off';
 
@@ -255,7 +364,7 @@ function micError(e){
   const why = (e && e.name === 'NotAllowedError') ? U.micDenied
     : (e && e.name === 'NotFoundError') ? U.micNone
     : fmt(U.micFail, (e && e.message) || e);
-  box.textContent = why + fmt(U.micAlt, S.port || location.port);
+  box.textContent = why + fmt(U.micAlt, location.href);
   box.hidden = false;
 }
 
@@ -411,18 +520,19 @@ async function put(url, body, type){
 }
 
 async function save(){
-  phase = 'saving';
+  phase = 'saving'; revision++;
   const len = chunks.reduce((a, b) => a + b.length, 0), all = new Float32Array(len);
   let o = 0; for (const b of chunks){ all.set(b, o); o += b.length; }
   chunks = [];
   const id = cur;
   try {
-    S.takes[id] = await put('/api/take/' + id, encodeWav(all, ctx.sampleRate), 'audio/wav');
+    const take = await put('./api/take/' + id, encodeWav(all, ctx.sampleRate), 'audio/wav');
+    revision++; S.takes[id] = take;
     unskipLocal(BY[id].item);
     setCue('');
   } catch (e){ setCue(fmt(U.saveFail, e.message), 'go'); }
   phase = ctx ? 'idle' : 'off';
-  render(); pollAsr();
+  render(); await refresh(); pollAsr();
 }
 
 function unskipLocal(it){ S.skipped = S.skipped.filter(k => k !== it.key); }
@@ -430,21 +540,23 @@ function unskipLocal(it){ S.skipped = S.skipped.filter(k => k !== it.key); }
 async function importFile(file){
   if (!file || !canIdle()) return;
   const id = cur, prev = phase, ext = (file.name.split('.').pop() || 'bin').replace(/[^A-Za-z0-9]/g, '').slice(0, 5);
-  phase = 'importing'; setCue(U.importing, 'lead'); render();
+  phase = 'importing'; revision++; setCue(U.importing, 'lead'); render();
   try {
-    S.takes[id] = await put('/api/import/' + id + '?ext=' + encodeURIComponent(ext), file, file.type || 'application/octet-stream');
+    const take = await put('./api/import/' + id + '?ext=' + encodeURIComponent(ext), file, file.type || 'application/octet-stream');
+    revision++; S.takes[id] = take;
     unskipLocal(BY[id].item);
     setCue('');
   } catch (e){ setCue(fmt(U.importFail, e.message), 'go'); }
   phase = prev === 'off' ? 'off' : 'idle';
-  render(); pollAsr();
+  render(); await refresh(); pollAsr();
 }
 
 async function toggleSkip(){
   const it = BY[cur].item;
   if (!canIdle()) return;
   try {
-    const j = await put('/api/skip/' + it.key, JSON.stringify({skip: !isSkipped(it)}), 'application/json');
+    const j = await put('./api/skip/' + it.key, JSON.stringify({skip: !isSkipped(it)}), 'application/json');
+    revision++;
     S.skipped = j.skipped;
     if (isSkipped(it)) nextTake(); else render();
   } catch (e){ setCue(e.message, 'go'); }
@@ -455,14 +567,12 @@ async function pollAsr(){
   if (polling) return;
   polling = true;
   try {
-    while (Object.values(S.takes).some(t => t.asr && t.asr.status === 'pending')){
-      await new Promise(r => setTimeout(r, 900));
-      const fresh = await (await fetch('/api/state')).json();
-      S.takes = fresh.takes; S.asr = fresh.asr;
-      render();
+    while (connected && (S.asr?.status === 'loading'
+           || (S.asr?.status === 'ready' && Object.values(S.takes).some(t => t.asr?.status === 'pending')))){
+      await new Promise(r => setTimeout(r, S.asr?.status === 'loading' ? 1800 : 900));
+      await refresh();
     }
-  } catch {}
-  polling = false;
+  } finally { polling = false; }
 }
 
 async function testNoise(){
@@ -484,19 +594,29 @@ function nextTake(){
   if (!SLOTS.length) return;
   const i = SLOTS.findIndex(s => s.id === cur);
   const after = SLOTS.slice(i + 1).concat(SLOTS.slice(0, i));
-  const nxt = after.find(s => !S.takes[s.id] && !isSkipped(s.item)) || SLOTS[(i + 1) % SLOTS.length];
-  cur = nxt.id; setCue(''); render();
+  const nxt = after.find(s => !savedTake(s.id) && !isSkipped(s.item)) || SLOTS[(i + 1) % SLOTS.length];
+  player.pause(); cur = nxt.id; setCue(''); render();
 }
 
 function selectTake(id){
   if (!canIdle()) return;
   player.pause(); cur = id; setCue(''); render();
+  const title = $('#tagName');
+  title.focus({preventScroll:true});
+  const bounds = title.getBoundingClientRect();
+  if (bounds.top < 0 || bounds.bottom > innerHeight) title.scrollIntoView({block:'start'});
 }
 
-function playTake(){
-  if (!S.takes[cur] || !canIdle()) return;
-  player.src = '/api/audio/' + cur + '?t=' + S.takes[cur].stamp;
-  player.currentTime = 0; player.play();
+async function playTake(){
+  const take = savedTake(cur);
+  if (!take || !canIdle()) return;
+  player.src = './api/audio/' + cur + '?t=' + encodeURIComponent(take.stamp);
+  try { await player.play(); }
+  catch (error){
+    if (error.name === 'AbortError') return;
+    setCue(U.playError, 'go');
+    await refresh();
+  }
 }
 
 function chip(box, text, cls){ const s = document.createElement('span'); s.className = 'chip ' + (cls || ''); s.textContent = text; box.append(s); }
@@ -516,7 +636,7 @@ function isBad(t){
 function render(){
   const s = BY[cur];
   if (!s) return;
-  const it = s.item, take = S.takes[cur], th = S.thresholds;
+  const it = s.item, take = savedTake(cur), th = S.thresholds;
   const skippedNow = isSkipped(it);
 
   const label = slotLabel(s);
@@ -545,7 +665,14 @@ function render(){
   $('#note').hidden = !it.note; $('#note').textContent = it.note || '';
 
   const ex = $('#explain');
-  if (it.type === 'room'){ ex.hidden = false; ex.innerHTML = fmt(U.roomExplain, it.min_sec, th.floor_quiet, th.floor_ok, th.snr_min); }
+  if (it.type === 'room'){
+    ex.hidden = false;
+    const content = fmt(U.roomExplain, it.min_sec, th.floor_quiet, th.floor_ok, th.snr_min);
+    if (ex.dataset.roomContent !== content || !ex.querySelector('details')) {
+      ex.innerHTML = content;
+      ex.dataset.roomContent = content;
+    }
+  }
   else if (it.type === 'import'){ ex.hidden = false; ex.textContent = U.importExplain; }
   else ex.hidden = true;
 
@@ -559,10 +686,14 @@ function render(){
   rc.className = 'chip' + (floor == null ? '' : floor < th.floor_ok ? ' ok' : ' warn');
   rc.textContent = floor == null ? U.noRoom : fmt(U.roomFloor, db(floor));
 
-  const an = $('#asrNote');
-  const asrSt = (S.asr || {}).status;
-  an.hidden = !(asrSt === 'off' || asrSt === 'loading');
-  an.textContent = asrSt === 'off' ? U.asrOff : U.asrLoading;
+  const asrSt = S.asr?.status;
+  const canRetry = asrSt === 'unavailable' || (asrSt === 'ready' && take?.asr?.status === 'error');
+  const asrMessage = {off:U.asrOff, loading:U.asrLoading,
+    unavailable:S.asr?.reason === 'package' ? U.asrMissing : U.asrUnavailable}[asrSt];
+  $('#asrStatus').hidden = !(asrMessage || canRetry);
+  $('#asrNote').textContent = asrMessage || U.asrErr;
+  $('#retryAsr').hidden = !canRetry;
+  $('#retryAsr').textContent = U.retryAsr;
 
   const rec = $('#rec'), active = phase === 'lead' || phase === 'rec';
   rec.hidden = it.type === 'import';
@@ -583,8 +714,16 @@ function render(){
   sk.disabled = !canIdle();
   $('#noise').disabled = phase !== 'idle';
   $('#device').disabled = phase !== 'idle';
+  const guide = $('#takeGuide');
+  guide.hidden = !canIdle() || (!take && it.type === 'import');
+  if (take) guide.textContent = isBad(take) ? U.guideRecheck : U.guideSaved;
+  else if (phase === 'off') guide.textContent = U.guideMic;
+  else guide.textContent = {room:U.guideRoom, free:U.guideFree}[it.type] || U.guideRead;
 
   const result = $('#result'), chips = $('#chips'), diff = $('#diff'), rr = $('#roomRes');
+  const transcript = $('#transcript'), words = take?.asr?.text?.trim();
+  transcript.hidden = take?.asr?.status !== 'done' || !words;
+  transcript.textContent = transcript.hidden ? '' : fmt('{0} · {1}', U.transcript, words);
   result.hidden = !take;
   chips.innerHTML = ''; diff.innerHTML = ''; rr.innerHTML = ''; rr.hidden = true;
   if (take){
@@ -606,8 +745,9 @@ function render(){
     (take.notes || []).forEach(w => chip(chips, U.n[w] || w));
     if (!(take.warnings || []).length && !(take.notes || []).length && take.kind !== 'room') chip(chips, U.levelOk, 'ok');
     const a = take.asr || {}, hasText = !!s.text;
-    if (a.status === 'pending') chip(chips, hasText ? U.asrPend : U.asrPendFree);
-    else if (a.status === 'done' && !hasText){ chip(chips, U.asrDone, 'ok'); diff.append(a.text || ''); }
+    if (a.status === 'pending' && asrSt === 'ready') chip(chips, hasText ? U.asrPend : U.asrPendFree);
+    else if (a.status === 'done' && !words) chip(chips, U.noSpeech, 'warn');
+    else if (a.status === 'done' && !hasText) chip(chips, U.asrDone, 'ok');
     else if (a.status === 'done' && !(a.diffs || []).length) chip(chips, U.asrMatch, 'ok');
     else if (a.status === 'done'){
       chip(chips, fmt(U.asrDiff, a.diffs.length), 'warn');
@@ -631,20 +771,34 @@ function render(){
     if (item.optional){ const b = document.createElement('span'); b.className = 'badge'; b.textContent = U.optional; h.append(b); }
     const cells = document.createElement('div'); cells.className = 'cells';
     item.slots.forEach(sl => {
-      const t = S.takes[sl.id], b = document.createElement('button'), bad = isBad(t);
+      const t = savedTake(sl.id), b = document.createElement('button'), bad = isBad(t);
       b.className = 'cell' + (sl.id === cur ? ' cur' : '') + (bad ? ' warned' : t ? ' done' : '') + (isSkipped(item) && !t ? ' skipped' : '');
       b.textContent = sl.id + (bad ? ' ' + U.mark.bad : t ? ' ' + U.mark.ok : '');
+      if (sl.id === cur) b.setAttribute('aria-current','step');
       b.setAttribute('aria-label', sl.id + (t ? ' ok' : isSkipped(item) ? ' ' + U.skipped : ''));
-      b.onclick = () => { selectTake(sl.id); b.blur(); };
+      b.onclick = () => selectTake(sl.id);
       cells.append(b);
     });
     row.append(h, cells); grid.append(row);
   });
 
-  const req = SLOTS.filter(x => !x.item.optional), have = req.filter(x => S.takes[x.id]).length;
+  const req = SLOTS.filter(s => !s.item.optional), have = req.filter(s => savedTake(s.id)).length;
   $('#progress').textContent = fmt(U.progress, have, req.length);
-  $('#doneBanner').hidden = have < req.length;
-  $('#doneBanner').textContent = S.done || fmt(U.done, req.length);
+  const canContinue = connected && canIdle() && have === req.length;
+  const step = $('#nextStep'), link = canContinue && S.next_url;
+  $('#doneBanner').hidden = !canContinue;
+  $('#doneStatus').textContent = fmt(U.done, req.length);
+  step.hidden = !link;
+  step.textContent = U.nextStep;
+  if (link) step.setAttribute('href', link); else step.removeAttribute('href');
+  $('#doneHint').hidden = !canContinue || !!link;
+  $('#doneHint').textContent = S.done || U.doneChat;
+  $('#doneMessage').hidden = !canContinue || !!link;
+  $('#doneMessage').value = fmt(U.doneMessage, req.length);
+  $('#doneMessage').setAttribute('aria-label', U.doneChat);
+  $('#copyDone').hidden = !canContinue || !!link;
+  $('#copyDone').textContent = U.copyDone;
+  if (!canContinue) $('#copyStatus').hidden = true;
 }
 
 $('#enable').onclick = () => startMic();
@@ -656,9 +810,35 @@ $('#next').onclick = e => { e.currentTarget.blur(); if (canIdle()) nextTake(); }
 $('#importBtn').onclick = e => { e.currentTarget.blur(); $('#file').value = ''; $('#file').click(); };
 $('#file').onchange = e => importFile(e.target.files[0]);
 $('#skipBtn').onclick = e => { e.currentTarget.blur(); toggleSkip(); };
+$('#retryAsr').onclick = async e => {
+  const button = e.currentTarget;
+  button.disabled = true;
+  try {
+    await put('./api/asr/retry', '{}', 'application/json');
+    revision++;
+    await refresh(); pollAsr();
+  } catch { setCue(U.asrErr, 'go'); }
+  finally { button.disabled = false; }
+};
+$('#copyDone').onclick = async () => {
+  const message = $('#doneMessage'), status = $('#copyStatus');
+  try {
+    await navigator.clipboard.writeText(message.value);
+    status.textContent = U.copied;
+  } catch {
+    message.focus(); message.select(); status.textContent = U.copyManual;
+  }
+  status.hidden = false;
+};
 addEventListener('resize', () => { if (!$('#meterRow').hidden) resizeMeter(); });
+async function refreshOnFocus(){
+  if (!canIdle()) return;
+  await refresh(); pollAsr();
+}
+addEventListener('focus', refreshOnFocus);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshOnFocus(); });
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (e.metaKey || e.ctrlKey || e.altKey || ['SELECT','INPUT','BUTTON','A','SUMMARY'].includes(e.target.tagName)) return;
   if (e.code === 'Space'){
     e.preventDefault();
     if (e.repeat) return;
@@ -667,23 +847,22 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyN'){ if (canIdle()) nextTake(); }
 });
 
-refresh().then(() => {
+function initPage(){
   U = L[S.ui] || L.zh;
+  studioBack.textContent = U.back;
   document.documentElement.lang = S.ui === 'en' ? 'en' : 'zh-CN';
   document.title = S.title || U.title;
   $('#title').textContent = S.title || U.title;
+  $('#listTitle').textContent = U.listTitle;
+  $('#device').setAttribute('aria-label', U.device);
   $('#localNote').textContent = U.local;
   $('#outPath').textContent = fmt(U.savedTo, S.out);
   if (S.intro){ $('#intro').hidden = false; $('#intro').textContent = S.intro; }
   $('#enable').textContent = U.enable; $('#noise').textContent = U.noise; $('#meterHint').textContent = U.meterHint;
-  const first = SLOTS.find(x => !S.takes[x.id] && !isSkipped(x.item)) || SLOTS[0];
+  const first = SLOTS.find(x => !savedTake(x.id) && !isSkipped(x.item)) || SLOTS[0];
   cur = first ? first.id : null;
-  render(); pollAsr();
-  const waitAsr = setInterval(async () => {   // Whisper 加载完以后，把"正在加载"的提示收掉
-    if ((S.asr || {}).status !== 'loading'){ clearInterval(waitAsr); return; }
-    try { S.asr = (await (await fetch('/api/state')).json()).asr; render(); } catch {}
-  }, 3000);
-});
+}
+refresh().then(pollAsr);
 requestAnimationFrame(drawMeter);
 </script>
 </body>

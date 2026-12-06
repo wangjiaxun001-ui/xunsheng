@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>寻声</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #141414;
+  --ink: #bac4b8;
+  --muted: #a1aaa0;
+  --quiet: #889286;
+  --line: #464b45;
+  --focus: #e0ebd9;
+  --warn: #ebb59b;
+  --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --gutter: clamp(20px, 3.6vw, 64px);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--bg);
+  font: 16px/1.6 "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { color: var(--bg); background: var(--ink); }
+h1,h2,h3,p,ol { margin: 0; }
+button,input,textarea,summary,.button { font: inherit; }
+button,.button { touch-action: manipulation; }
+button:not(:disabled),summary,.button { cursor: pointer; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.wrap {
+  width: 100%;
+  max-width: 1990px;
+  min-height: 100vh;
+  min-height: 100svh;
+  margin-inline: auto;
+  padding: clamp(24px, 4.9vh, 56px) var(--gutter) clamp(20px, 3.5vh, 38px);
+  display: flex;
+  flex-direction: column;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
+  grid-template-areas: "brand privacy" "brand task";
+  grid-template-rows: auto 1fr;
+  column-gap: clamp(36px, 5vw, 90px);
+  flex: 1;
+  align-items: start;
+}
+.brand { grid-area: brand; min-width: 0; }
+.wordmark {
+  --height: clamp(112px, min(13.8vw, 19.3vh), 215px);
+  font-size: var(--height);
+  line-height: 1;
+  width: fit-content;
+}
+.wordline { display: flex; gap: .019em; width: fit-content; overflow: hidden; }
+.wordline + .wordline { margin-top: .023em; }
+.letter {
+  display: block;
+  font: 900 1em/.93 "Helvetica Neue", sans-serif;
+  transform-origin: bottom;
+}
+@supports (clip-path: polygon(0 0,100% 0,100% 100%)) {
+  .letter { height: 1em; width: .388em; clip-path: var(--shape); color: transparent; background: var(--ink); }
+  .x { --shape: polygon(0 0,35% 0,51% 33%,66% 0,100% 0,70% 49%,100% 100%,64% 100%,49% 66%,33% 100%,0 100%,30% 50%); }
+  .u { --shape: polygon(0 0,34% 0,34% 84%,65% 84%,65% 0,100% 0,100% 92%,79% 100%,20% 100%,0 92%); }
+  .n { --shape: polygon(0 0,31% 0,67% 57%,67% 0,100% 0,100% 100%,69% 100%,33% 43%,33% 100%,0 100%); }
+  .s { --shape: polygon(20% 0,80% 0,100% 8%,100% 33%,66% 33%,66% 15%,34% 15%,34% 36%,100% 56%,100% 92%,80% 100%,20% 100%,0 92%,0 67%,34% 67%,34% 85%,66% 85%,66% 65%,0 45%,0 8%); }
+  .h { --shape: polygon(0 0,34% 0,34% 43%,66% 43%,66% 0,100% 0,100% 100%,66% 100%,66% 57%,34% 57%,34% 100%,0 100%); }
+  .e { --shape: polygon(0 0,100% 0,100% 15%,35% 15%,35% 42%,85% 42%,85% 56%,35% 56%,35% 85%,100% 85%,100% 100%,0 100%); }
+  .g { --shape: polygon(20% 0,80% 0,100% 8%,100% 33%,66% 33%,66% 15%,34% 15%,34% 85%,66% 85%,66% 62%,49% 62%,49% 48%,100% 48%,100% 92%,80% 100%,20% 100%,0 92%,0 8%); }
+}
+.brand-caption { display: flex; gap: 14px; align-items: baseline; margin-top: clamp(16px, 3.8vh, 40px); }
+.brand-caption strong { font-size: 25px; letter-spacing: -.07em; line-height: 1.2; }
+.brand-caption span { color: var(--muted); font-size: 13px; }
+.privacy { grid-area: privacy; justify-self: end; display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
+.privacy::before { content: ""; width: 6px; height: 6px; background: var(--ink); border-radius: 50%; }
+.task { grid-area: task; width: min(100%, 620px); min-width: 0; align-self: end; margin: clamp(55px, 13vh, 155px) 0 clamp(34px, 6.5vh, 74px); }
+.card { display: grid; gap: 17px; }
+h2 { font-size: clamp(34px, 3.3vw, 60px); line-height: 1.13; font-weight: 630; letter-spacing: -.075em; overflow-wrap: anywhere; }
+h3 { font-size: 17px; line-height: 1.5; }
+.muted { color: var(--muted); font-size: 14px; }
+.card > h2 + .muted { max-width: 35em; }
+.card > .row:last-child, .choice-list { margin-top: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stack, .choice-list { display: grid; gap: 9px; }
+.choice-list { gap: 0; }
+button,.button {
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 1px;
+  padding: 9px 15px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+  text-decoration: none;
+  min-height: 44px;
+}
+.button { display: inline-flex; align-items: center; }
+.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 650; }
+button:hover:enabled,.button:hover { color: var(--focus); border-color: var(--ink); }
+.primary:hover:enabled,.primary.button:hover { color: var(--bg); background: var(--focus); }
+button:disabled { opacity: .47; cursor: default; }
+.choice-list > button {
+  display: flex; align-items: center; justify-content: space-between; column-gap: 15px;
+  padding: 13px 15px; border: 0; border-bottom: 1px solid var(--line); min-height: 52px; font-size: 16px;
+}
+.choice-list > .primary { margin-bottom: 3px; border-color: var(--ink); }
+.choice-list > button::after { content: ""; width: 15px; height: 10px; flex: none; background: currentColor; clip-path: polygon(0 43%,79% 43%,55% 9%,62% 0,100% 50%,62% 100%,55% 91%,79% 57%,0 57%); }
+.choice-list > button:hover:enabled::after { transform: translateX(3px); }
+.notice { padding: 8px 0 8px 13px; border-left: 2px solid var(--ink); font-size: 14px; }
+.task > .notice:not([hidden]) { margin-bottom: 19px; }
+.notice .row { margin-top: 8px; }
+.warning, .field-error { color: var(--warn); border-color: var(--warn); }
+.field-error { font-size: 14px; }
+.success { border-color: #93b49c; }
+.voice { width: fit-content; font-size: 13px; padding-left: 11px; border-left: 2px solid var(--ink); }
+label,summary { font-weight: 600; }
+textarea,input:not([type=file]) { width: 100%; color: var(--ink); background: #1a1c1a; border: 1px solid var(--line); border-radius: 1px; font: inherit; padding: 12px 15px; }
+textarea { min-height: 155px; resize: vertical; line-height: 1.75; }
+input::placeholder,textarea::placeholder { color: var(--quiet); }
+textarea[aria-invalid=true] { border-color: var(--warn); }
+.file-row { display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; }
+.file-row label,.file-row input { font-size: 13px; color: var(--muted); }
+.file-row input { max-width: 100%; }
+input[type=file]::file-selector-button { color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 1px; padding: 7px 12px; margin-right: 8px; cursor: pointer; }
+details .stack { margin-top: 10px; }
+details summary { width: fit-content; font-size: 14px; }
+audio { display: block; width: 100%; min-width: 0; }
+ul.tips { margin: 0; padding-left: 20px; }
+.effect { display: grid; grid-template-columns: minmax(75px,1fr) minmax(140px,3fr) auto; align-items: center; gap: 8px; }
+.workflow { margin-top: clamp(28px, 5.5vh, 80px); }
+.progress { padding: 0; display: grid; list-style: none; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 0 clamp(6px, 1.7vw, 28px); }
+.progress button {
+  width: 100%; padding: 10px 0; display: flex; gap: 9px; align-items: baseline;
+  border: 0; border-top: 1px solid var(--line); border-radius: 0; color: var(--muted); font-size: 14px;
+}
+.progress button[aria-current] { border-color: var(--ink); color: var(--ink); font-weight: 700; }
+.progress button[aria-current]::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; align-self: center; margin-left: auto; }
+.short-label { display: none; }
+.step-index { font: 10px/1 var(--mono); color: var(--quiet); }
+.project { margin-top: 12px; font-size: 12px; color: var(--muted); }
+.project summary { font-size: 12px; font-weight: 400; min-height: 26px; }
+.project p { font: 11px/1.65 var(--mono); overflow-wrap: anywhere; }
+body[data-stage]:not([data-stage=home]) .wordmark { --height: clamp(82px,min(9.6vw,16vh),148px); }
+body[data-stage]:not([data-stage=home]) .task { margin-top: clamp(24px, 5.4vh, 95px); align-self: center; }
+@media (min-width: 761px) and (max-height: 620px) {
+  .task { margin-top: 35px; margin-bottom: 16px; }
+  .workflow { margin-top: 32px; }
+}
+@media (max-width: 760px) {
+  .wrap { padding-top: 21px; }
+  .workspace { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; grid-template-areas: "brand privacy" "task task"; column-gap: 10px; align-content: start; }
+  .wordmark { --height: clamp(94px,15vw,120px); }
+  .privacy { font-size: 11px; max-width: 10em; }
+  .brand-caption { gap: 10px; margin-top: 13px; }
+  .brand-caption strong { font-size: 21px; }
+  .brand-caption span { font-size: 12px; }
+  .task,body[data-stage]:not([data-stage=home]) .task { margin: 37px 0 0; width: 100%; }
+  .card { gap: 13px; }
+  .workflow { margin-top: 35px; }
+  .progress { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0 12px; }
+  body[data-stage]:not([data-stage=home]) .wordmark { --height: 32px; display: flex; align-items: end; gap: .11em; }
+  body[data-stage]:not([data-stage=home]) .wordline + .wordline { margin: 0; }
+  body[data-stage]:not([data-stage=home]) .brand-caption { margin-top: 9px; }
+  .effect { grid-template-columns: 1fr auto; }
+  .effect audio { grid-column: 1/-1; grid-row: 2; }
+}
+@media (max-width: 400px) {
+  .privacy { max-width: 8em; }
+  .row { gap: 7px; }
+  .full-label { display: none; }
+  .short-label { display: inline; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wordline .letter { animation: letter-in .48s cubic-bezier(.2,.75,.25,1) backwards; }
+  .wordline + .wordline .letter { animation-delay: 65ms; }
+  .task.stage-enter .card { animation: panel-in .26s ease-out; }
+  button,.button,.choice-list > button::after { transition: color .15s,background-color .15s,border-color .15s,transform .16s; }
+  @keyframes letter-in { from { transform: translateY(103%); } }
+  @keyframes panel-in { from { opacity: .45; transform: translateY(6px); } }
+}
+@media (forced-colors: active) {
+  .letter { background: CanvasText; forced-color-adjust: none; }
+  .primary { border: 2px solid ButtonText; }
+  .choice-list > button::after, .privacy::before,.progress button[aria-current]::after { background: CanvasText; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="workspace">
+    <header class="brand">
+      <h1 class="wordmark" aria-label="寻声">
+        <span class="wordline" aria-hidden="true"><span class="letter x">X</span><span class="letter u">U</span><span class="letter n">N</span></span>
+        <span class="wordline" aria-hidden="true"><span class="letter s">S</span><span class="letter h">H</span><span class="letter e">E</span><span class="letter n">N</span><span class="letter g">G</span></span>
+      </h1>
+      <p class="brand-caption"><strong>寻声</strong><span>本地配音工作台</span></p>
+    </header>
+    <p class="privacy">仅在本机处理</p>
+    <div class="task">
+      <div id="message" class="notice warning" role="alert" tabindex="-1" hidden></div>
+      <div id="job" class="notice" role="status" hidden></div>
+      <section id="panel" class="card" aria-labelledby="stepTitle"><h2 id="stepTitle">正在启动</h2></section>
+    </div>
+  </div>
+  <nav class="workflow" aria-label="制作进度"><ol id="progress" class="progress" hidden></ol></nav>
+  <details id="project" class="project" hidden><summary>项目保存位置</summary><p></p></details>
+</main>
+<script>
+const $ = selector => document.querySelector(selector);
+const node = (tag, text='', className='') => {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+};
+const stages = [['home','开始页 / 换声音'],['recording','录音'],['blind','盲听'],['draft','文稿'],['preview','试听'],['final','定稿']];
+const querySteps = {reference:'finished_recording', draft:'select_blind'};
+const panel = $('#panel');
+let state = null, busy = false, lastError = '', retry = null, timer = null;
+let draftText = null, referenceText = '', voiceName = '', showSave = false;
+
+function draftKey(project){
+  return typeof project === 'string' && project ? 'kaikou:unsaved-draft:' + project : null;
+}
+
+function stashDraft(value){
+  draftText = value;
+  const key = draftKey(state?.project);
+  if (!key) return;
+  try {
+    if (value.trim() === String(state.draft || '').trim()) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key,value);
+  } catch {}
+}
+
+function navigate(target){
+  action('navigate',{target});
+}
+
+function localAddress(value){
+  const address = new URL(value, location.href);
+  if (address.origin !== location.origin) throw new Error('无法打开这个地址');
+  return address.href;
+}
+
+function button(label, handler, primary=false){
+  const element = node('button', label, primary ? 'primary' : '');
+  element.type = 'button';
+  element.disabled = busy || !!state?.job?.running;
+  element.onclick = handler;
+  return element;
+}
+
+function link(label, url, primary=false, download=false){
+  const element = node('a', label, primary ? 'button primary' : 'button');
+  element.href = localAddress(url);
+  if (download) element.download = '';
+  return element;
+}
+
+function row(...controls){
+  const group = node('div','','row');
+  group.append(...controls);
+  return group;
+}
+
+function heading(title, description){
+  const titleElement = node('h2',title);
+  titleElement.id = 'stepTitle';
+  titleElement.tabIndex = -1;
+  panel.append(titleElement);
+  if (description) panel.append(node('p',description,'muted'));
+}
+
+function textEditor(id, label, value, onInput, placeholder=''){
+  const wrapper = node('div','','stack');
+  const title = node('label',label);
+  title.htmlFor = id;
+  const input = node('textarea');
+  input.id = id;
+  input.value = value;
+  input.placeholder = placeholder;
+  input.disabled = busy || !!state?.job?.running;
+  input.addEventListener('input', () => onInput(input.value));
+  wrapper.append(title,input);
+  return wrapper;
+}
+
+function voiceInfo(){
+  if (!state.voice) return;
+  const {name,scene,number,saved} = state.voice;
+  const text = saved && name ? `使用「${name}」` : [number ? `已选第 ${number} 版` : '已选声音',scene].filter(Boolean).join(' · ');
+  panel.append(node('p',text,'voice'));
+}
+
+function saveVoice(){
+  if (!state.voice || state.voice.saved) return;
+  const detail = node('details');
+  detail.open = showSave;
+  detail.ontoggle = () => { showSave = detail.open; };
+  detail.append(node('summary','保存声音，下次接着用'));
+  const fields = node('div','','stack');
+  const label = node('label','给这个声音起个名字');
+  label.htmlFor = 'voiceName';
+  const name = node('input');
+  name.id = 'voiceName';
+  name.type = 'text';
+  name.placeholder = '例如「我的声音」';
+  name.value = voiceName;
+  name.maxLength = 50;
+  name.disabled = busy || !!state?.job?.running;
+  const save = button('保存声音', () => action('save_voice',{name:voiceName.trim()}));
+  const update = () => { voiceName = name.value; save.disabled = !voiceName.trim() || busy || !!state?.job?.running; };
+  name.oninput = update;
+  update();
+  fields.append(label,name,row(save));
+  detail.append(fields);
+  panel.append(detail);
+}
+
+function tipsText(item){
+  if (typeof item === 'string') return item;
+  if (!item || typeof item !== 'object') return '';
+  return item.message || item.text || item.tip || '';
+}
+
+function noteList(items){
+  const list = node('ul','','tips');
+  if (Array.isArray(items)) items.map(tipsText).filter(Boolean).forEach(text => list.append(node('li',text)));
+  return list.childElementCount ? list : null;
+}
+
+function player(url, label){
+  const audio = node('audio');
+  audio.controls = true;
+  audio.preload = 'metadata';
+  audio.src = localAddress(url);
+  audio.setAttribute('aria-label',label);
+  return audio;
+}
+
+function duration(value){
+  return Number.isFinite(value) ? `约 ${Math.max(1,Math.round(value))} 秒` : '';
+}
+
+function home(){
+  heading('开始配音','用已保存的声音念一份新文稿，或先录一组声音。');
+  const controls = node('div','','choice-list');
+  const voices = Array.isArray(state.voices) ? state.voices : [];
+  const canResume = state.voice && (draftText.trim() || !state.voice.saved);
+  if (canResume) controls.append(button('继续当前文稿', () => navigate('draft'),true));
+  const preferred = voices.find(voice => voice.default) || voices[0];
+  for (const voice of voices){
+    if (canResume && state.voice.saved && voice.name === state.voice.name) continue;
+    controls.append(button(`使用「${voice.name}」`, () => action('use_voice',{name:voice.name}),
+      !canResume && voice === preferred));
+  }
+  controls.append(button('录制新声音', () => action('record'), !canResume && !voices.length));
+  panel.append(controls);
+}
+
+function recording(){
+  heading('录制你的声音','先录房间声，再按页面提示录人声。录音页会给出下一步。');
+  panel.append(row(button('打开录音页', () => action('record'), true)));
+}
+
+function reference(){
+  heading('准备盲听','用同一段话比较不同读法。有正式要念的文稿，可以挑一小段来试。');
+  panel.append(textEditor('referenceText','盲听用的短稿（选填）',referenceText,
+    value => {referenceText = value;},'贴一段你没念过、约 10 秒的内容。留空会用练习稿。'));
+  panel.append(row(button('下一步，准备盲听', () => action('prepare',{text:referenceText}),true),
+    button('返回录音页', () => action('record'))));
+}
+
+function blind(){
+  heading('选择你喜欢的声音','比较像不像你、说话顺不顺。选好后，盲听页会带你去检查文稿。');
+  panel.append(row(button('下一步，打开盲听', () => action('open_blind'),true)));
+}
+
+function draft(){
+  heading('检查文稿','贴上要念的内容。你可以看提示、改两句，再试听整段。');
+  voiceInfo();
+  const editor = textEditor('draftText','文稿',draftText || '', value => { stashDraft(value); updateCheck(); },'把要念的内容粘贴到这里');
+  const input = editor.querySelector('textarea');
+  const errorHint = node('p','','field-error');
+  errorHint.id = 'draftError';
+  errorHint.setAttribute('role','alert');
+  errorHint.hidden = true;
+  input.setAttribute('aria-describedby',errorHint.id);
+  editor.append(errorHint);
+  panel.append(editor);
+  const files = node('div','','file-row');
+  const fileLabel = node('label','也可导入 TXT 或 Markdown');
+  fileLabel.htmlFor = 'draftFile';
+  const file = node('input');
+  file.id = 'draftFile';
+  file.type = 'file';
+  file.accept = '.txt,.md,text/plain,text/markdown';
+  file.disabled = busy || !!state.job?.running;
+  file.onchange = async () => {
+    try {
+      if (!file.files[0]) return;
+      if (!/\.(?:txt|md)$/i.test(file.files[0].name)) throw new Error('请选择 TXT 或 Markdown 文稿');
+      stashDraft(await file.files[0].text());
+      input.value = draftText;
+      updateCheck();
+    } catch (error){ showError(error.message); }
+    finally { file.value = ''; }
+  };
+  files.append(fileLabel,file);
+  const reviewed = node('div','','notice success');
+  reviewed.setAttribute('role','status');
+  const check = button('检查文稿', () => {
+    const text = draftText.trim();
+    if (!text){
+      errorHint.hidden = false;
+      errorHint.textContent = '先贴上要念的文稿，也可以用下方的导入。';
+      input.setAttribute('aria-invalid','true');
+      input.focus();
+      return;
+    }
+    action('check',{text});
+  });
+  const next = button('下一步，读一遍给我听', () => action('preview',{text:draftText.trim()}),true);
+  function updateCheck(){
+    if (draftText.trim()){
+      errorHint.hidden = true;
+      input.removeAttribute('aria-invalid');
+    }
+    const ready = !!state.check && draftText.trim() === String(state.draft || '').trim();
+    reviewed.hidden = !ready;
+    reviewed.replaceChildren();
+    if (ready){
+      const n = state.check.sentences;
+      reviewed.append(node('p',Number.isFinite(n) ? `已检查 ${n} 句，可以生成试听。`:'已检查，可以生成试听。'));
+      const list = noteList(state.check.tips);
+      if (list) reviewed.append(list);
+    }
+    next.hidden = !ready;
+  }
+  panel.append(files,reviewed,row(check,next));
+  updateCheck();
+  saveVoice();
+}
+
+function preview(){
+  heading('试听旁白','听听语气、停顿和句尾。合适后确认定稿，可以直接拖进剪映。');
+  voiceInfo();
+  if (state.sample?.url){
+    if (Number.isFinite(state.sample.seconds)) panel.append(node('p',duration(state.sample.seconds),'muted'));
+    panel.append(player(state.sample.url,'试听旁白'));
+    const warnings = noteList(state.sample.warnings);
+    if (warnings){
+      const box = node('div','','notice warning');
+      box.append(node('h3','这几处可以听一下'),warnings);
+      panel.append(box);
+    }
+  }
+  const confirm = button('听着合适，确认定稿', () => action('confirm'),true);
+  confirm.disabled ||= !state.sample?.url;
+  panel.append(row(confirm,button('修改文稿',() => action('edit')),
+    button('重新配音',() => action('preview',{text:String(state.draft || '').trim(),force:true}))));
+  saveVoice();
+}
+
+function finalPage(){
+  heading('旁白定稿','已经检查音量和峰值。下载 WAV 就能拖进剪映。');
+  voiceInfo();
+  const final = state.final;
+  if (final?.url){
+    panel.append(player(final.url,'旁白定稿'));
+    if (Number.isFinite(final.seconds)) panel.append(node('p',duration(final.seconds),'muted'));
+    panel.append(row(link('下载旁白 WAV',final.url,true,true)));
+  }
+  if (final?.effects?.length){
+    const group = node('div','','stack');
+    group.append(node('h3','音效版本'));
+    final.effects.forEach(effect => {
+      const entry = node('div','','effect');
+      entry.append(node('span',effect.name),player(effect.url,effect.name),link('下载',effect.url,false,true));
+      group.append(entry);
+    });
+    panel.append(group);
+  } else if (final?.url){
+    panel.append(row(button('做三个音效版本（选做）',() => action('fx'))));
+  }
+  panel.append(row(button('修改文稿',() => action('edit'))));
+  saveVoice();
+}
+
+const pages = {home,recording,reference,blind,draft,preview,final:finalPage};
+
+function showError(text){
+  lastError = text;
+  const banner = $('#message');
+  banner.hidden = !text;
+  banner.replaceChildren();
+  if (text){
+    banner.append(node('p',text));
+    if (retry) banner.append(row(button('重试',retry)));
+  }
+}
+
+function render(){
+  if (!state) return;
+  if (draftText === null) draftText = state.draft || '';
+  const current = state.stage === 'reference' ? 'blind' : state.stage;
+  const stageChanged = document.body.dataset.stage !== state.stage;
+  document.body.dataset.stage = state.stage;
+  const task = $('.task');
+  if (stageChanged){
+    task.classList.remove('stage-enter');
+    requestAnimationFrame(() => task.classList.add('stage-enter'));
+  }
+  const progress = $('#progress');
+  progress.hidden = false;
+  progress.replaceChildren(...stages.map(([id,label],index) => {
+    const item = node('li');
+    const step = button(label, () => navigate(id));
+    if (id === 'home'){
+      const full = node('span',label,'full-label');
+      const short = node('span','换声音','short-label');
+      step.setAttribute('aria-label',label);
+      step.replaceChildren(full,short);
+    }
+    if (index > 0){
+      const ordinal = node('span',String(index).padStart(2,'0'),'step-index');
+      ordinal.setAttribute('aria-hidden','true');
+      step.prepend(ordinal);
+    }
+    step.disabled = busy;
+    if (id === current) step.setAttribute('aria-current','step');
+    item.append(step);
+    return item;
+  }));
+  const job = $('#job');
+  job.hidden = !busy && !state.job?.running && !state.job?.error;
+  job.classList.toggle('warning',!!state.job?.error);
+  job.textContent = state.job?.error || (state.job?.running ? `${state.job.label || '处理中'}，完成后会在这里显示。` : (busy ? '正在处理…' : ''));
+  panel.replaceChildren();
+  (pages[state.stage] || home)();
+  const project = $('#project');
+  project.hidden = typeof state.project !== 'string' || !state.project;
+  project.querySelector('p').textContent = project.hidden ? '' : state.project;
+  showError(lastError);
+}
+
+async function readState(response){
+  const data = await response.json().catch(() => null);
+  if (!data) throw new Error('寻声暂时连不上，请再试一次。');
+  if (!response.ok || data.error){
+    const error = new Error(data.error || '寻声暂时连不上，请再试一次。');
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function setState(data){
+  const previous = state;
+  if (draftText === null || data.project !== previous?.project){
+    draftText = data.draft || '';
+    const key = draftKey(data.project);
+    if (key){
+      try { draftText = sessionStorage.getItem(key) ?? draftText; } catch {}
+    }
+  } else if (draftText.trim() === String(previous?.draft || '').trim()){
+    draftText = data.draft || '';
+  }
+  state = data;
+  stashDraft(draftText);
+  return !previous || JSON.stringify(previous) !== JSON.stringify(data);
+}
+
+function schedule(){
+  clearTimeout(timer);
+  if (state?.job?.running) timer = setTimeout(refresh,1200);
+}
+
+async function refresh(){
+  if (busy) return;
+  try {
+    const refreshed = setState(await readState(await fetch('/api/state',{cache:'no-store'})));
+    const reconnected = retry === refresh;
+    if (reconnected){ retry = null; lastError = ''; }
+    if (refreshed || reconnected) render();
+  } catch (error) {
+    retry = refresh;
+    showError(error.message);
+  } finally { schedule(); }
+}
+
+async function action(name, values={}){
+  if (busy) return;
+  busy = true;
+  retry = null;
+  lastError = '';
+  let navigationError = false;
+  let redirecting = false;
+  render();
+  try {
+    const result = await readState(await fetch('/api/action',{method:'POST',headers:{
+      'Content-Type':'application/json','X-Kaikou':'1'},body:JSON.stringify({action:name,...values})}));
+    setState(result);
+    if (result.go){
+      location.assign(localAddress(result.go));
+      redirecting = true;
+      return;
+    }
+  } catch (error) {
+    lastError = error.message;
+    navigationError = name === 'navigate';
+    if (!navigationError || error.status !== 400) retry = () => action(name,values);
+    if (!state) showError(lastError);
+  } finally {
+    busy = false;
+    render();
+    if (navigationError) $('#message').focus();
+    else if (name === 'navigate' && !redirecting) $('#stepTitle').focus();
+    schedule();
+  }
+}
+
+addEventListener('focus',refresh);
+(async function start(){
+  const url = new URL(location.href);
+  const next = url.searchParams.get('next');
+  if (next){
+    url.searchParams.delete('next');
+    history.replaceState(null,'',url);
+  }
+  await refresh();
+  if (Object.hasOwn(querySteps,next)) await action(querySteps[next]);
+})();
+</script>
+</body>
+</html>

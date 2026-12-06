@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""开口的盲听页：同一段试听稿的几个克隆版本，打乱顺序、藏起名字，只凭耳朵打分、挑一个。
+"""寻声的盲听页：同一段试听稿的几个克隆版本，打乱顺序、藏起名字，只凭耳朵打分、挑一个。
 只监听 127.0.0.1，音频和打分只在这台电脑上。
 
 用法：
-  python server.py <这一轮的文件夹> [--port 8766] [--lufs -23] [--real 真录音.wav] [--no-level] [--no-trim]
+  python server.py <这一轮的文件夹> [--port 8766] [--lufs -23] [--real 真录音.wav] [--no-level] [--no-trim] [--next-url '/?next=draft']
 
 这一轮的文件夹里：
   *.wav       候选，一个文件一个版本。名字按「参考__模型__变体」写（比如 B3__qwen__base.wav），
@@ -178,9 +178,10 @@ def star(v):
 
 
 class Round:
-    def __init__(self, d, want, do_level, do_trim, real):
+    def __init__(self, d, want, do_level, do_trim, real, next_url=""):
         self.dir, self.do_level, self.do_trim = d, do_level, do_trim
         self.lock = threading.Lock()
+        self.next_url = next_url
         txt = next((d / n for n in ("text.txt", "test_text.txt") if (d / n).exists()), None)
         self.text = txt.read_text("utf-8").strip() if txt else ""
         self.text_file = txt.name if txt else None
@@ -293,6 +294,7 @@ class Round:
             "next_dir": show(next_dir(self.dir)),
             "text_file": self.text_file,
             "revealed": bool(p),
+            "next_url": self.next_url or None,
         }
         if p:
             s["picks"] = p
@@ -372,19 +374,23 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     global R, PORT
-    ap = argparse.ArgumentParser(description="开口盲听页")
+    ap = argparse.ArgumentParser(description="寻声盲听页")
     ap.add_argument("round_dir", help="这一轮的文件夹：候选 wav 加上 text.txt")
     ap.add_argument("--port", type=int, default=8766)
     ap.add_argument("--lufs", type=float, default=-23.0, help="响度拉平的目标（默认 -23 LUFS）")
     ap.add_argument("--real", default="", help="你自己的一段真录音，默认用文件夹里的 _real.wav")
     ap.add_argument("--no-level", action="store_true", help="不拉平响度")
     ap.add_argument("--no-trim", action="store_true", help="不动头尾静音")
+    ap.add_argument("--next-url", default="", help="选定后进入文稿页的同站地址，如 /?next=draft")
     a = ap.parse_args()
+    if a.next_url and (not a.next_url.startswith("/") or a.next_url.startswith("//")
+                       or "\\" in a.next_url or any(ord(ch) < 32 for ch in a.next_url)):
+        ap.error("--next-url 必须是以单个 / 开头的同站地址")
     d = Path(a.round_dir).expanduser().resolve()
     if not d.is_dir():
         sys.exit(f"找不到文件夹：{d}")
     PORT = a.port
-    R = Round(d, a.lufs, not a.no_level, not a.no_trim, a.real)
+    R = Round(d, a.lufs, not a.no_level, not a.no_trim, a.real, a.next_url)
     # 终端里只报数量和调了多少，不列名字：开着终端的人也看不到谁是谁
     print(f"这一轮：{d}（{len(R.order)} 个版本{'，有原声' if R.real else ''}）", flush=True)
     if not R.text:

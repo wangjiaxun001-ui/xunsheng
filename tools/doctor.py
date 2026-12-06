@@ -1,4 +1,4 @@
-"""查环境：卡字要用到的程序和 Python 包在不在，缺了怎么装。只检查，不安装。
+"""检查寻声用到的程序和 Python 包。只检查，不安装。
 
 用法：python tools/doctor.py
 """
@@ -13,12 +13,7 @@ def check(name, good, fix):
 
 mac_arm = sys.platform == "darwin" and platform.machine() == "arm64"
 check("Python 3.10 以上", sys.version_info >= (3, 10), "装一个新的 Python，比如 https://www.python.org 或 uv")
-for b, fix in [("ffmpeg", "Mac: brew install ffmpeg；Windows: winget install ffmpeg"), ("ffprobe", "和 ffmpeg 一起装"),
-               ("node", "装 Node.js 20 以上：https://nodejs.org"), ("npx", "和 Node.js 一起装")]:
-    check(b, shutil.which(b) is not None, fix)
-if shutil.which("node"):
-    v = subprocess.run(["node", "-v"], capture_output=True, text=True).stdout.strip()
-    check(f"Node.js 版本 {v}", v.startswith("v") and int(v[1:].split(".")[0]) >= 20, "升级到 Node.js 20 以上")
+check("ffmpeg", shutil.which("ffmpeg") is not None, "Mac: brew install ffmpeg；Windows: winget install ffmpeg")
 pkgs = {"numpy": "numpy", "soundfile": "soundfile", "scipy": "scipy", "librosa": "librosa", "pyloudnorm": "pyloudnorm"}
 if mac_arm:
     pkgs.update({"mlx_audio": "mlx-audio", "mlx_whisper": "mlx-whisper"})
@@ -26,7 +21,10 @@ for mod, pip in pkgs.items():
     check(f"Python 包 {pip}", importlib.util.find_spec(mod) is not None, f"pip install {pip}")
 
 opt = []
-for b, what, fix in [("dovi_tool", "出杜比视界", "brew install dovi_tool，或在 github.com/quietvoid/dovi_tool 下载"),
+for b, what, fix in [("ffprobe", "单独用 ffprobe 查看媒体信息", "和 ffmpeg 一起装"),
+                     ("node", "用其他 Node.js 工具", "装 Node.js：https://nodejs.org"),
+                     ("npx", "用其他 Node.js 工具", "和 Node.js 一起装"),
+                     ("dovi_tool", "出杜比视界", "brew install dovi_tool，或在 github.com/quietvoid/dovi_tool 下载"),
                      ("MP4Box", "封装杜比视界 MP4", "brew install gpac")]:
     if shutil.which(b) is None:
         opt.append((b, what, fix))
@@ -45,4 +43,4 @@ for n, _ in ok: print("  有  ", n)
 for n, f in miss: print("  缺  ", n, "→", f)
 for n, what, f in opt: print("  可选", n, f"（{what}才要）→", f)
 print("\n第一次配音和对齐会自动下载模型：Qwen3-TTS 1.7B、Qwen3-ForcedAligner 0.6B、Whisper large-v3-turbo，合计几个 GB。")
-print("没有问题" if not miss else f"\n缺 {len(miss)} 项，装好再开工。")
+print("寻声的必需项齐了，可以开始。" if not miss else f"\n缺 {len(miss)} 个必需项。")
