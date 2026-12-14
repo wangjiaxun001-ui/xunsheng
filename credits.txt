@@ -1,0 +1,32 @@
+寻声 · 王嘉循的配音工作台
+网页版供个人非商业体验。录制、选声、检查文稿、推理和导出均由访客设备处理。
+仅限本人或已获明确同意的音色，不得用于冒充他人。生成内容请标识为 AI 合成。
+本网站不包含原作者私人音色、文稿或项目。网页使用以下开源技术，并单独保留相应许可。
+
+界面基于王嘉循定制的「寻声」工作台，原项目为 Yiyang 的《开口》。
+https://github.com/wangjiaxun001-ui/xunsheng
+https://github.com/syydaniel/kaikou
+有关原始程序、文档和署名请见 LICENSE-xunsheng.txt。
+
+浏览器引擎
+sherpa-onnx v2.0.4, Copyright (c) k2-fsa authors, Apache License 2.0 (LICENSE-sherpa.txt)
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4
+Modified runtime and JS bindings to support user-selected Chinese speech models, custom preloaded assets, progress, checksums and worker execution. No English model included.
+ONNX Runtime, Copyright (c) Microsoft Corporation, MIT (LICENSE-ort.txt).
+https://github.com/microsoft/onnxruntime
+
+中文预设音色
+Icefall AISHELL-3 VITS, k2-fsa / csukuangfj, Apache License 2.0 (LICENSE-sherpa.txt).
+https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06
+https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-icefall-zh-aishell3.tar.bz2
+Packaged model.onnx, tokens and lexicon from the original release in chunks. All voice previews are AI-generated from the Mandarin model for this site.
+
+本人音色复刻（仅供非商业体验）
+ZipVoice Distill, k2-fsa and ZipVoice authors. Pretrained weights under CC BY-NC as stated in the model card. The Emilia training data imposes a non-commercial use restriction. INT8 ONNX conversion distributed in chunks, no training recordings included.
+https://huggingface.co/k2-fsa/ZipVoice#4-license
+https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2
+https://creativecommons.org/licenses/by-nc/4.0/
+Vocos 24 kHz, Copyright (c) 2023 Charactr Inc. MIT (LICENSE-vocos.txt).
+https://github.com/gemelo-ai/vocos
+https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx
+
